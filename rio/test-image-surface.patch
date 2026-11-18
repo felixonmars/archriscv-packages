@@ -1,0 +1,17 @@
+--- a/librio/src/lib.rs
++++ b/librio/src/lib.rs
+@@ -2398,8 +2398,12 @@
+         });
+         let engine = Engine::new(delegate);
+         let surface = engine
+-            .create_surface(&SurfaceDesc::default())
+-            .expect("spawn shell");
++            .create_surface(&SurfaceDesc {
++                // A shell prompt can print over row-zero image placements.
++                shell: Some("/bin/cat".to_string()),
++                ..SurfaceDesc::default()
++            })
++            .expect("spawn child");
+         let state = RenderState::new(&surface);
+         (surface, state)
+     }

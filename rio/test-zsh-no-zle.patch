@@ -1,0 +1,26 @@
+--- a/frontends/rioterm/src/shell_integration/mod.rs
++++ b/frontends/rioterm/src/shell_integration/mod.rs
+@@ -399,10 +399,11 @@
+ 
+     /// Drives a real interactive zsh over a pipe against the
+     /// materialized scripts, with `rc` as the user's `.zshrc`, and
+-    /// returns `(stdout, stderr)`. Commands arrive on the pipe, so zsh
+-    /// prompts without zle: the prompt goes to stderr and the hooks'
+-    /// marks to stdout. `None` where zsh is not installed; any other
+-    /// spawn failure is a test failure.
++    /// returns `(stdout, stderr)`. Commands arrive on the pipe and ZLE
++    /// is disabled, so a controlling terminal cannot make zsh read from
++    /// `/dev/tty`; the prompt goes to stderr and the hooks' marks to
++    /// stdout. `None` where zsh is not installed; any other spawn
++    /// failure is a test failure.
+     #[cfg(unix)]
+     fn run_zsh(tag: &str, rc: &str, input: &[u8]) -> Option<(String, String)> {
+         use std::io::Write as _;
+@@ -411,6 +412,7 @@
+         let fixture = ZshFixture::new(tag, rc);
+         let mut child = match std::process::Command::new("zsh")
+             .args(ZSH_ARGS)
++            .args(["-o", "NO_ZLE"])
+             .envs(fixture.env())
+             .stdin(Stdio::piped())
+             .stdout(Stdio::piped())
