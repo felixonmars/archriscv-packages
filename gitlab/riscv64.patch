@@ -5,7 +5,7 @@
  _logdir=/var/log/gitlab
  
 +_rbtrace_version=0.5.5
-+_glaz_revision=0c90ffcd6e6f74b7a1998e196e7d324ad7d54b56
++_glaz_revision=04af5d76936f701ad65fbec1eb87416db0aed046
 +
  prepare() {
 +	# Refresh rbtrace's bundled msgpack config.guess and config.sub for riscv64.
@@ -16,7 +16,7 @@
  	cd gitlab-foss
  
  	# GitLab tries to read its revision information from a file.
-@@ -116,6 +124,12 @@
+@@ -122,6 +130,12 @@
  }
  
  build() {
@@ -27,9 +27,9 @@
 +	cd ..
 +
  	cd gitlab-foss
- 
- 	# https://github.com/nodejs/node/issues/48444
-@@ -139,13 +153,25 @@
+ 	export COREPACK_HOME="$srcdir/corepack"
+ 	export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+@@ -149,11 +163,23 @@
  	bundle config --local force_ruby_platform true # some native gems are not available for newer ruby
  	bundle config --local deployment true
  	bundle config --local without 'development test aws kerberos'
@@ -46,17 +46,15 @@
 +	sed -Ei "s/(  rbtrace \\(${_rbtrace_version}\\) sha256=)[[:alnum:]]*/\\1${rbtrace_checksum:0:64}/" Gemfile.lock
 +
  	# Disable make jobserver due to a race in prometheus-client-mmap
- 	# Use clang-21 as clang-22 is incomaptible with rb-sys < 0.9.125 used by prometheus-client-mmap and magnus
  	env \
  		MAKEFLAGS= \
- 		CLANG_PATH=/usr/lib/llvm21/bin/clang-21 \
  		BUNDLER_CHECKSUM_VERIFICATION_OPT_IN=1 \
 -		bundle install --jobs=$(nproc) --no-cache
 +		bundle install --local --jobs=$(nproc) --no-cache
  
  	export CGO_CPPFLAGS="${CPPFLAGS}"
  	export CGO_CFLAGS="${CFLAGS}"
-@@ -256,3 +282,10 @@
+@@ -271,3 +297,10 @@
  
  	find "$pkgdir$_appdir" -name man -type d -print0 | xargs -0 -I {} rm -rf {}
  }
@@ -66,4 +64,4 @@
 +source+=("git+https://github.com/tmm1/rbtrace.git#tag=v${_rbtrace_version}"
 +         "git+https://gitlab.com/gitlab-org/auth/glaz.git#commit=${_glaz_revision}")
 +sha256sums+=('a46a61f3c12ee54ed73a2d326009fc4de05eb69fd262008b44c9008cc492719a'
-+             '433eb194806fc24b55e0a823e97ba749b460955533662bd4a7c613664be1cbfe')
++             '2eeeeceb6febd67460a0e9b57003705b2d10792df9e00df61c0a1598fbed5086')
