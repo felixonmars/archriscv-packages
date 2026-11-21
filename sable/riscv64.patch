@@ -1,0 +1,67 @@
+--- PKGBUILD
++++ PKGBUILD
+@@ -29,9 +29,21 @@
+ 
+ 	cd $pkgname
+ 
++	# The Sentry and Cloudflare installers have no riscv64 binaries.
++	sed -i "/^  '@sentry\/cli':/s/true/false/; /^  workerd:/s/true/false/" pnpm-workspace.yaml
++
+ 	export ELECTRON_SKIP_BINARY_DOWNLOAD=1
+ 	pnpm install --frozen-lockfile
++	# electron-builder rejects riscv64 even with the system Electron distribution.
++	patch -Np1 -d node_modules/.pnpm/node_modules/builder-util \
++		-i "$srcdir/electron-builder-riscv64.patch"
+ 	cargo fetch --locked --target host-tuple --target wasm32-unknown-unknown
++
++	# Rolldown and Lightning CSS have no published riscv64 bindings.
++	cd ../rolldown-1.3.4
++	cargo fetch --locked --target riscv64gc-unknown-linux-gnu
++	cd ../lightningcss-1.33.0
++	cargo fetch --locked --target riscv64gc-unknown-linux-gnu
+ }
+ 
+ build() {
+@@ -45,9 +57,19 @@
+ 	export OPENSSL_NO_VENDOR=1
+ 	export LIBSQLITE3_SYS_USE_PKG_CONFIG=1
+ 
+-	# Remove x86-only flags for wasm build
+-	local x86_only='@(-march=|-mtune=|-fcf-protection)*([^ ])'
+-	CFLAGS="${CFLAGS//$x86_only/}" CXXFLAGS="${CXXFLAGS//$x86_only/}" pnpm build
++	cd ../rolldown-1.3.4
++	cargo build --frozen --release -p rolldown_binding --target riscv64gc-unknown-linux-gnu
++	cd ../lightningcss-1.33.0
++	cargo build --frozen --release -p lightningcss_node --target riscv64gc-unknown-linux-gnu
++	cd "../$pkgname"
++	install -m755 ../rolldown-1.3.4/target/riscv64gc-unknown-linux-gnu/release/librolldown_binding.so \
++		node_modules/.pnpm/rolldown@1.3.4/node_modules/rolldown/dist/shared/rolldown-binding.linux-riscv64-gnu.node
++	install -m755 ../lightningcss-1.33.0/target/riscv64gc-unknown-linux-gnu/release/liblightningcss_node.so \
++		node_modules/.pnpm/lightningcss@1.33.0/node_modules/lightningcss/lightningcss.linux-riscv64-gnu.node
++
++	# Remove target-specific flags for wasm build
++	local target_only='@(-march=|-mtune=|-fcf-protection|-mabi=)*([^ ])'
++	CFLAGS="${CFLAGS//$target_only}" CXXFLAGS="${CXXFLAGS//$target_only}" pnpm build
+ 
+ 	pnpm --dir electron package --linux --dir \
+ 		-c.electronDist="/usr/lib/$_electron/" \
+@@ -75,7 +97,7 @@
+ 	cd $pkgname
+ 
+ 	install -d "$pkgdir/usr/lib/$pkgname"
+-	cp -r --no-preserve=ownership electron/release/linux-unpacked/resources/. "$pkgdir/usr/lib/$pkgname/"
++	cp -r --no-preserve=ownership electron/release/linux-riscv64-unpacked/resources/. "$pkgdir/usr/lib/$pkgname/"
+ 
+ 	install -Dm644 packaging/flatpak/moe.sable.client.desktop -t "$pkgdir/usr/share/applications"
+ 	install -Dm644 packaging/flatpak/moe.sable.client.metainfo.xml -t "$pkgdir/usr/share/metainfo"
+@@ -84,3 +106,10 @@
+ 			"$pkgdir/usr/share/icons/hicolor/${size}x${size}/apps/moe.sable.client.png"
+ 	done
+ }
++
++source+=('rolldown-1.3.4.tar.gz::https://github.com/rolldown/rolldown/archive/refs/tags/v1.3.4.tar.gz'
++         'lightningcss-1.33.0.tar.gz::https://github.com/parcel-bundler/lightningcss/archive/refs/tags/v1.33.0.tar.gz'
++         'electron-builder-riscv64.patch')
++sha256sums+=('c1f9824ca361d763eaad7facc5366d17c70c5f6fb3d74a6fefd366019121836b'
++             '3197aa5188b66d0d1e5026cbc8b65c4c0c53fdc949f9ed497fe75df2d13f722a'
++             '5f024c1de5985b84c94bfa69949dcc5ec47a310f45b9f6a09e166ce295f61813')
