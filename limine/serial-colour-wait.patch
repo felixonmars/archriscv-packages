@@ -1,0 +1,12 @@
+--- a/checks/cases/console.py
++++ b/checks/cases/console.py
+@@ -60,7 +60,8 @@
+     for name, options, help_, bright, branding in (('default', '', 'c2', 'c10', 'c6'),
+                                                    ('custom', custom, 'c12', 'c6', 'c1')):
+         m = boot_menu(t, 'timeout: 60\nserial: yes\n' + options + menu_entry(1, 'Only', 'x'))
+-        t.wait_serial_text(m, countdown)
++        # The prefix can reach the stream before the colored number does.
++        t.wait_serial_text(m, countdown + '60')
+         t.expect_eq(serial_colour(t, m, 'ARROWS'), help_, f'{name} help keys')
+         t.expect_eq(serial_colour(t, m, countdown, len(countdown)), bright, f'{name} countdown')
+         t.expect_eq(serial_colour(t, m, 'Limine '), branding, f'{name} branding')

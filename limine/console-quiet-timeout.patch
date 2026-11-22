@@ -1,16 +1,16 @@
 --- a/checks/cases/console.py
 +++ b/checks/cases/console.py
-@@ -83,7 +83,8 @@
+@@ -126,7 +126,8 @@
      # Pressed until it lands, as however long the firmware takes, one press
      # comes within the timeout; Left does nothing in the menu itself, where
      # Right would boot the entry selected.
 -    m = boot_menu(t, tree_menu('timeout: 6\nquiet: yes\n'))
 +    # Leave time for screenshot decoding on slow hosts, as menu_countdown does.
-+    m = boot_menu(t, tree_menu('timeout: 30\nquiet: yes\n'))
++    m = boot_menu(t, tree_menu(f'timeout: {30 * t.port.timeout_scale:g}\nquiet: yes\n'))
      deadline = time.monotonic() + 120 * t.port.timeout_scale
      while not limine_shown(t, m):
          t.require('B LIMINE-TEST' not in m.stream(t.kernel_channel).text() and time.monotonic() < deadline,
-@@ -92,7 +93,7 @@
+@@ -135,7 +136,7 @@
          time.sleep(0.5)
      scr = t.wait_text(m, 'ARROWS')
      t.check('the first comment' in screen_text(scr), 'the menu shown, the default entry selected')

@@ -1,0 +1,25 @@
+--- a/checks/cases/menu.py
++++ b/checks/cases/menu.py
+@@ -186,7 +186,7 @@
+     t.expect_eq(booted_cmdline(t, m, timeout=20), 'first', 'the default entry booted when the countdown ran out')
+     m.stop()
+     # Long enough for the key to land while it runs, however slow the machine.
+-    m = boot_menu(t, tree_menu('timeout: 30\n'))
++    m = boot_menu(t, tree_menu(f'timeout: {30 * t.port.timeout_scale:g}\n'))
+     t.wait_text(m, 'Booting automatically in')
+     m.press('down')
+     t.wait_screen(m, lambda s: 'Booting automatically' not in screen_text(s), desc='countdown gone')
+@@ -322,9 +322,10 @@
+ def menu_remember_last_entry(t):
+     """remember_last_entry: yes makes the entry booted last the one selected
+     on the next boot, ahead of default_entry."""
+-    # Long enough for the keys to land before it runs out, however slow the
+-    # machine.
+-    config = tree_menu('timeout: 10\nremember_last_entry: yes\ndefault_entry: 1\n')
++    # Scale the guest's countdown with the harness deadline so slow hosts can
++    # deliver keys before it expires.
++    config = tree_menu(f'timeout: {10 * t.port.timeout_scale:g}\n'
++                       'remember_last_entry: yes\ndefault_entry: 1\n')
+     tree = Tree()
+     tree.add('/boot/kernel.elf', HostFile(kernel_file(t, 'full')))
+     t.limine_files(config, tree)
