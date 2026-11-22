@@ -1,30 +1,36 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -24,6 +24,8 @@
+@@ -24,6 +24,10 @@
  
  prepare() {
  	cd "${_pkgname}"
 +	patch -Np1 -i "${srcdir}/console-quiet-timeout.patch"
-+	patch -Np1 -i "${srcdir}/menu-editor-scrolling.patch"
++	patch -Np1 -i "${srcdir}/serial-colour-wait.patch"
++	patch -Np1 -i "${srcdir}/slow-check-timeouts.patch"
++	patch -Np1 -i "${srcdir}/check-selection-pacing.patch"
  	./bootstrap
  }
  
-@@ -37,7 +39,8 @@
+@@ -37,7 +41,8 @@
  	cd "${_pkgname}"
  	# Boot the pinned firmware rather than have make check download the latest
  	ln -sfn "${srcdir}/edk2-ovmf-bins" edk2-ovmf-bins
 -	make check
-+	# Allow slow QEMU boots without running a VM for every build job.
-+	LIMINE_CHECK_SLOWDOWN=8 make -j4 check
++	# Run two VMs at once, with timeouts scaled for TCG on the slowest builder.
++	LIMINE_CHECK_SLOWDOWN=24 make -j2 check
  }
  
  package() {
-@@ -45,3 +48,8 @@
+@@ -45,3 +50,12 @@
    	make DESTDIR="${pkgdir}" install
  	install -Dm 644 COPYING "${pkgdir}/usr/share/licenses/${pkgname}/COPYING"
  }
 +
 +source+=('console-quiet-timeout.patch'
-+         'menu-editor-scrolling.patch')
-+sha256sums+=('4d16eff6c5f3ff6c18e8a4d2c94b0ecdfd265b0bf49ba5bc4ccc797f9adf3d30'
-+             '4e071da926d729e1a7d7fdb2e4cf0bfa97f79227cd51e5e43f564b28200554cc')
++         'serial-colour-wait.patch'
++         'slow-check-timeouts.patch'
++         'check-selection-pacing.patch')
++sha256sums+=('0797efeb61dd36408209daab2573078dd1f888900a6ba8ea0879883a53bb8451'
++             '636d5de92e8e41ec1a62e4a7761ebd65c6c18d00a31ef820f12c72f1a0ac7de2'
++             '63cef631910484a326dac80d5acc6725df5aaeb3c6b36fae00b276c78fd9d687'
++             'b7259f4357c1b51f33b5945bd2af651a636db001b0b344b2484cf2036ae37e9b')

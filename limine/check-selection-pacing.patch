@@ -1,0 +1,31 @@
+--- a/checks/cases/mouse_more.py
++++ b/checks/cases/mouse_more.py
+@@ -73,11 +73,23 @@
+         # The middle of that cell on the interface, then where Flanterm puts
+         # it on the screen.
+         width, height = (img.width, img.height) if degrees == 180 else (img.height, img.width)
+-        _, _, off_x, off_y = flanterm_geometry(width, height, font)
+-        x, y = off_x + col * font.cell_w + font.cell_w // 2, off_y + row * font.cell_h + font.cell_h // 2
+-        px, py = {90: (height - 1 - y, x), 180: (width - 1 - x, height - 1 - y), 270: (y, width - 1 - x)}[degrees]
+-        m.mouse_abs(int((px + 0.5) * ABS_MAX / img.width), int((py + 0.5) * ABS_MAX / img.height))
+-        time.sleep(0.15)
++        cols, _, off_x, off_y = flanterm_geometry(width, height, font)
++        y = off_y + row * font.cell_h + font.cell_h // 2
++
++        def move_to_column(column):
++            x = off_x + column * font.cell_w + font.cell_w // 2
++            px, py = {90: (height - 1 - y, x), 180: (width - 1 - x, height - 1 - y),
++                      270: (y, width - 1 - x)}[degrees]
++            m.mouse_abs(int((px + 0.5) * ABS_MAX / img.width), int((py + 0.5) * ABS_MAX / img.height))
++            time.sleep(0.15 * t.port.timeout_scale)
++
++        # Park on the same row so the pointer cannot obscure the label.
++        # Repeat the move in case the first report arrives while the menu settles.
++        for _ in range(2):
++            move_to_column(cols - 1)
++        t.wait_screen(m, lambda s: selected(s, 'Last'), timeout=5, rotate=360 - degrees,
++                      desc=f'{degrees}: Last selected by pointer')
++        move_to_column(col)
+         m.mouse_click()
+         t.expect_eq(booted_cmdline(t, m), 'last', f'{degrees}: a click where Last shows booted it')
+         m.stop()
