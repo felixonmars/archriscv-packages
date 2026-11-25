@@ -1,0 +1,126 @@
+--- PKGBUILD
++++ PKGBUILD
+@@ -84,10 +84,11 @@
+ 	# of prebuilt CI artifacts fail so they are built from source instead.
+ 	patch -Np1 -i ../no-prebuilt-modules.patch
+ 
+-	# Use the verified Firefox tarball instead of letting fetch_xulrunner download it.
+-	# Abort if upstream's Gecko version differs, as it would be downloaded otherwise
++	patch -Np1 -i ../zotero-riscv64.patch
++
++	# Abort if upstream's Gecko version differs from the runtime built in build()
+ 	grep -Fxq "GECKO_VERSION_LINUX=\"$_firefox_ver\"" app/config.sh
+-	install -Dm644 "$srcdir/firefox-$_firefox_ver.tar.xz" "app/xulrunner/firefox-$_firefox_ver-$CARCH.tar.xz"
++	mkdir -p app/xulrunner
+ 
+ 	npm ci
+ 
+@@ -150,3 +151,108 @@
+ 	install -Dm644 "$pkgdir/usr/lib/zotero/icons/icon128.png" "$pkgdir/usr/share/icons/hicolor/128x128/apps/zotero.png"
+ 	install -Dm644 "$pkgdir/usr/lib/zotero/icons/symbolic.svg" "$pkgdir/usr/share/icons/hicolor/symbolic/apps/zotero-symbolic.svg"
+ }
++
++arch+=(riscv64)
++depends+=(nspr nss)
++makedepends+=(
++	cbindgen clang diffutils imake inetutils jack lld llvm mesa nasm rust
++	wasi-compiler-rt wasi-libc wasi-libc++ wasi-libc++abi xorg-server-xvfb yasm
++)
++options+=(!lto)
++source[16]="https://archive.mozilla.org/pub/firefox/releases/$_firefox_ver/source/firefox-$_firefox_ver.source.tar.xz"
++source[17]="https://archive.mozilla.org/pub/firefox/releases/$_firefox_ver/source/firefox-$_firefox_ver.source.tar.xz.asc"
++source+=(zotero-riscv64.patch firefox-python314.patch
++	"firefox-python314-mozbuild.patch::https://github.com/mozilla-firefox/firefox/commit/d497aa4f770ca02f6083e93b94996a8fe32c2ff4.patch?full_index=1"
++	"firefox-python314-jsonschema.patch::https://github.com/mozilla-firefox/firefox/commit/b09b27487e5d649612e0baae309608954ff9d542.patch?full_index=1"
++	"firefox-wasip1.patch::https://github.com/mozilla-firefox/firefox/commit/c41de3cb5bd2b6fb243e10b150b705435d2db63c.patch?full_index=1"
++	firefox-nss-cc-args.patch firefox-glslopt-glibc.patch
++	"firefox-bindgen.patch::https://github.com/rust-lang/rust-bindgen/commit/2e7bbcfdbb487100f58d682a39dda3583fbde517.patch?full_index=1")
++noextract=()
++sha256sums[16]='4d6ed3b18b2069c55bab12d8ba95da6013ac0b036d8a031df8b9f39a25d05c33'
++sha256sums[17]='SKIP'
++sha256sums+=('6a46cd5a4385c35bc4a23759591a9d184ba1e06911bd7b8485488e8ce65febac'
++            'e4315a8427b0410b69d53cbde8d760279c6717f574fc05541ce7b6bef4426f0c'
++            '026f91a56cd60907a87c62dd4143eac8300d6fc7433b94888229c632a43c34bf'
++            'bedff846a37d3a8f5ca86ded7cef1ff9d9675fb3d84410c77d78934091ddb97e'
++            '8346aea48c7e4e4cb32f6ee3815e544c06d5fd853aa5ae9a80f17fa2b5d2eb62'
++            '0bf538d4f42a156885ddfef26f3ee8b0518155bfdd19ec5fcd32b8d2f6787ce7'
++            '015f19c5e0f513a5198032fad54200ff57f833c58e211014ef64e9ae35272833'
++            '130b001ca76b04802c809e31b58671b874d4a92d328553fd0855177c1bafeb2e')
++
++_build_firefox_esr() {
++	local _firefox_src="$srcdir/firefox-${_firefox_ver%esr}"
++	local _firefox_dist="$_firefox_src/obj/dist/firefox"
++	local _runtime_archive="$srcdir/zotero-client/app/xulrunner/firefox-$_firefox_ver-$CARCH.tar.xz"
++
++	cd "$_firefox_src"
++	cat > .mozconfig <<EOF
++ac_add_options --enable-application=browser
++mk_add_options MOZ_OBJDIR=$PWD/obj
++
++ac_add_options --prefix=/usr
++ac_add_options --enable-release
++ac_add_options --enable-optimize
++ac_add_options --disable-bootstrap
++ac_add_options --enable-linker=bfd
++ac_add_options --enable-jemalloc
++ac_add_options --with-wasi-sysroot=/usr/share/wasi-sysroot
++
++ac_add_options --with-system-nspr
++ac_add_options --with-system-nss
++
++ac_add_options --enable-chrome-format=omni
++ac_add_options --enable-audio-backends=alsa
++ac_add_options --disable-tests
++ac_add_options --disable-updater
++ac_add_options --disable-crashreporter
++
++ac_add_options --enable-official-branding
++ac_add_options --enable-update-channel=esr
++ac_add_options --with-unsigned-addon-scopes=app,system
++ac_add_options --allow-addon-sideload
++ac_add_options MOZ_TELEMETRY_REPORTING=
++EOF
++
++	# Backport Mozilla's Python 3.14 AST compatibility fixes.
++	patch -Np1 -i "$srcdir/firefox-python314.patch"
++	patch -Np1 -i "$srcdir/firefox-python314-mozbuild.patch"
++	# jsonschema 4.17.3 crashes while resolving Glean schema references on Python 3.14.
++	patch -Np1 -i "$srcdir/firefox-python314-jsonschema.patch"
++	# Clang 22.1 and newer deprecate wasm32-wasi, which fails the WASI checks under -Werror.
++	patch -Np1 -i "$srcdir/firefox-wasip1.patch"
++	# Preserve compiler arguments in NSS probes when Firefox adds -std=gnu17.
++	patch -Np1 -i "$srcdir/firefox-nss-cc-args.patch"
++	# glslopt's C11 shim conflicts with glibc's once_flag declarations.
++	patch -Np1 -i "$srcdir/firefox-glslopt-glibc.patch"
++	# Clang 22+ can return forward declarations for NSS and NSPR types.
++	git apply --directory=third_party/rust --include=third_party/rust/bindgen/clang.rs "$srcdir/firefox-bindgen.patch"
++	# GCC requires -Wformat for Arch's -Werror=format-security.
++	sed -i "s/'-Wno-format', //" js/src/xsum/moz.build
++
++	mkdir -p "$srcdir/mozbuild"
++	export CC=gcc CXX=g++
++	export MACH_BUILD_PYTHON_NATIVE_PACKAGE_SOURCE=system
++	export MACH_NO_TERMINAL_FOOTER=1
++	export MOZBUILD_STATE_PATH="$srcdir/mozbuild"
++	export MOZ_NOSPAM=1
++	# Firefox's STL wrappers require exception-disabled C++.
++	CFLAGS="${CFLAGS/-fexceptions/}"
++	CXXFLAGS="${CXXFLAGS/-fexceptions/}"
++	unset RUSTFLAGS
++	ulimit -n 4096
++
++	./mach build --priority normal
++	./mach package
++
++	test -x "$_firefox_dist/firefox"
++	cp "$_firefox_dist/firefox" "$_firefox_dist/firefox-bin"
++	tar -C "${_firefox_dist%/*}" -cJf "$_runtime_archive" firefox
++}
++
++build() {
++	_build_firefox_esr
++
++	cd "$srcdir/zotero-client"
++	NODE_OPTIONS="--openssl-legacy-provider --no-experimental-webstorage" npm run --allow-git=root build
++	app/scripts/dir_build -p l -a "$CARCH"
++}
