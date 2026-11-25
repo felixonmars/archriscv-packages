@@ -1,0 +1,40 @@
+--- a/security/nss/coreconf/werror.py
++++ b/security/nss/coreconf/werror.py
+@@ -1,21 +1,24 @@
+ #!/usr/bin/env python
+ 
+ import os
++import shlex
+ import subprocess
+ 
+ def main():
+-    cc = os.environ.get('CC', 'cc')
++    cc = shlex.split(os.environ.get('CC', 'cc'))
++    if not cc:
++        return
+     sink = open(os.devnull, 'wb')
+     try:
+         cc_is_clang = 'clang' in subprocess.check_output(
+-          [cc, '--version'], universal_newlines=True, stderr=sink)
++          [*cc, '--version'], universal_newlines=True, stderr=sink)
+     except OSError:
+         # We probably just don't have CC/cc.
+         return
+ 
+     def warning_supported(warning):
+-        return subprocess.call([cc, '-x', 'c', '-E', '-Werror',
+-                                '-W%s' % warning, os.devnull], stdout=sink, stderr=sink) == 0
++        return subprocess.call([*cc, '-x', 'c', '-E', '-Werror',
++                                 '-W%s' % warning, os.devnull], stdout=sink, stderr=sink) == 0
+     def can_enable():
+         # This would be a problem
+         if not warning_supported('all'):
+@@ -24,7 +27,7 @@
+         # If we aren't clang, make sure we have gcc 4.8 at least
+         if not cc_is_clang:
+             try:
+-                v = subprocess.check_output([cc, '-dumpversion'], stderr=sink).decode("utf-8")
++                v = subprocess.check_output([*cc, '-dumpversion'], stderr=sink).decode("utf-8")
+                 v = v.strip(' \r\n').split('.')
+                 v = list(map(int, v))
+                 if v[0] < 4 or (v[0] == 4 and v[1] < 8):

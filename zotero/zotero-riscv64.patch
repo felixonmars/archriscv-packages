@@ -1,0 +1,75 @@
+--- a/app/build.sh
++++ b/app/build.sh
+@@ -1175,7 +1175,9 @@
+ 		
+ 		# Copy over removed-files and make a precomplete file
+ 		pushd "$APPDIR"
+-		cp "$CALLDIR/update-packaging/removed-files_linux-$arch" removed-files
++		if [[ -f "$CALLDIR/update-packaging/removed-files_linux-$arch" ]]; then
++			cp "$CALLDIR/update-packaging/removed-files_linux-$arch" removed-files
++		fi
+ 		python3 "$CALLDIR/scripts/createprecomplete.py"
+ 		if [ ! -s precomplete ]; then
+ 			echo "precomplete file not created -- aborting" 2>&1
+--- a/app/scripts/fetch_xulrunner
++++ b/app/scripts/fetch_xulrunner
+@@ -87,7 +87,7 @@
+ 		fi
+ 		if [[ $BUILD_LINUX == 1 ]]; then
+ 			[[ $arch == x64 ]] && arch="x86_64"
+-			case $arch in x86_64|i686|arm64) ;; *) echo "Invalid Linux arch: $arch" >&2; echo; usage;; esac
++			case $arch in x86_64|i686|arm64|riscv64) ;; *) echo "Invalid Linux arch: $arch" >&2; echo; usage;; esac
+ 		fi
+ 	fi
+ fi
+@@ -155,17 +155,21 @@
+ 	# Continue using app.update.auto in prefs.js on Windows
+ 	replace_line 'PER_INSTALLATION_PREFS_PLATFORMS = \["win"\]' 'PER_INSTALLATION_PREFS_PLATFORMS = []' modules/UpdateUtils.sys.mjs
+ 	
+-	# Updates are handled by the system package manager
+-	replace_line 'get updateDisabled\(\) \{' 'get updateDisabled() { return true;' modules/UpdateServiceStub.sys.mjs
++	if [[ -f modules/UpdateServiceStub.sys.mjs ]]; then
++		# Updates are handled by the system package manager
++		replace_line 'get updateDisabled\(\) \{' 'get updateDisabled() { return true;' modules/UpdateServiceStub.sys.mjs
++	fi
+ 	
+-	# Prompt if major update is available instead of installing automatically on restart
+-	replace_line 'if \(!updateAuto\) \{' 'if (update.type == "major") {
++	if [[ -f modules/UpdateService.sys.mjs ]]; then
++		# Prompt if major update is available instead of installing automatically on restart
++		replace_line 'if \(!updateAuto\) \{' 'if (update.type == "major") {
+       LOG("UpdateService:_selectAndInstallUpdate - prompting because it is a major update");
+       AUSTLMY.pingCheckCode(this._pingSuffix, AUSTLMY.CHK_SHOWPROMPT_PREF);
+       Services.obs.notifyObservers(update, "update-available", "show-prompt");
+       return;
+     }
+     if (!updateAuto) {' modules/UpdateService.sys.mjs
++	fi
+ 	
+ 	# Avoid console warning about resource://gre/modules/FxAccountsCommon.js
+ 	replace_line 'const logins = this._data.logins;' 'const logins = this._data.logins; if (this._data.logins.length != -1) return;' modules/LoginStore.sys.mjs
+@@ -173,9 +177,11 @@
+ 	# Prevent error during network requests
+ 	replace_line 'async lazyInit\(\) \{' 'async lazyInit() { if (this.features) return false;' modules/UrlClassifierExceptionListService.sys.mjs
+ 
+-	# Silence CrashManager "Could not get children of [...]/Crash Reports/events" spam
+-	replace_line '\/\/ Missing events folders are allowed' '\/\/ Missing events folders are allowed (silence warning)
++	if [[ -f modules/CrashManager.sys.mjs ]]; then
++		# Silence CrashManager "Could not get children of [...]/Crash Reports/events" spam
++		replace_line '\/\/ Missing events folders are allowed' '\/\/ Missing events folders are allowed (silence warning)
+         if (ex) return entries;' modules/CrashManager.sys.mjs
++	fi
+ 
+ 	# Several services pull in services-settings (which we strip) and throw
+ 	# at profile-after-change. Remove their #init() methods to prevent errors.
+--- a/app/scripts/xulrunner_hash
++++ b/app/scripts/xulrunner_hash
+@@ -65,7 +65,7 @@ case $platform in
+ 		[[ -z $arch ]] && { echo "-a is required for Linux builds" >&2; echo; usage; }
+ 		[[ $arch == x64 ]] && arch="x86_64"
+ 		case $arch in
+-			x86_64|i686|arm64) ;;
++			x86_64|i686|arm64|riscv64) ;;
+ 			*) echo "Invalid Linux arch: $arch" >&2; echo; usage;;
+ 		esac
+ 		GECKO_VERSION="$GECKO_VERSION_LINUX"
