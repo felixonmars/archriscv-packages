@@ -1,6 +1,6 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -52,6 +52,7 @@
+@@ -53,6 +53,7 @@
    cd docket
    # Use local Valkey processes because the build chroot has no Docker daemon.
    git apply "$srcdir/local-valkey-tests.patch"
@@ -8,19 +8,18 @@
    # Keep packaging changes out of the version derived from the release tag.
    sed -i 's/git describe --dirty/git describe/' python/pyproject.toml
    # Omit the deselected invariant's file from the test-source coverage gate.
-@@ -69,7 +70,7 @@
-   "$srcdir/test-env/bin/python" -m installer dist/*.whl
-   # Use source paths for coverage and the installed wheel for package metadata.
+@@ -73,6 +74,7 @@
    # Test assumes ContextVar was unset, but reset restores any prior value.
--  PYTHONPATH=src "$srcdir/test-env/bin/python" -m pytest \
-+  PYTHONPATH=src "$srcdir/test-env/bin/python" -m pytest --timeout=120 \
+   COVERAGE_PROCESS_START=.coveragerc-core PYTHONPATH=src \
+     "$srcdir/test-env/bin/python" -m pytest \
++    --timeout=120 \
+     --cov-config=.coveragerc-core \
      --deselect tests/worker/test_invariants.py::test_invariant_shared_context_reset_after_worker_exit
  }
- 
-@@ -78,3 +79,6 @@
+@@ -82,3 +84,6 @@
    python -m installer --destdir="$pkgdir" dist/*.whl
    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
  }
 +
 +source+=(cli-test-timing.patch)
-+sha512sums+=('881d24b6f03c25b19b5f66842ac2ab2b808bc8546bdbb4a52c91d3610059553bf55e079298ba47a40db5b61cea85113b88a290d0faa3a5fd0916759b9ce54d2e')
++sha512sums+=('c667fafea121d7174b7fd3741470b92c240b71aeb8207a78f8d68e9c595c236f7579a1c6d3bad866108bbcfcf561c484bc6a8073838e915211c80e5730b442dd')
