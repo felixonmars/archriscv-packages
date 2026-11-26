@@ -1,0 +1,30 @@
+--- PKGBUILD
++++ PKGBUILD
+@@ -31,6 +31,8 @@
+ 
+ prepare() {
+ 	cd $pkgname
++	patch -Np1 -i "$srcdir/diskcache-test-mtime.patch"
++	patch -Np1 -i "$srcdir/check-timing.patch"
+ 	# unused upstream dictionary tooling, contains a prebuilt gradle-wrapper.jar
+ 	# https://github.com/kovidgoyal/langtool/issues/1
+ 	rm -r src/langtool/data/resource/crh/dev
+@@ -46,10 +48,17 @@
+ 
+ 	# copy rule tables to src/langtool
+ 	python setup.py build_ext --inplace
+-	pytest
++	# Limit concurrent test workers on many-core builders.
++	pytest -n auto --maxprocesses=4
+ }
+ 
+ package() {
+ 	cd $pkgname
+ 	python -m installer --destdir="$pkgdir" dist/*.whl
+ }
++
++source+=(diskcache-test-mtime.patch check-timing.patch)
++sha256sums+=(
++	'e5a7e6aa6fddcf909c3cd54049800842480dc14694207bad7654d5c6085f0ca6'
++	'761ddc6d4853b9867db47ea8b19d91239bde73f1f27a5cb25eba2e928fbcf6b5'
++)
