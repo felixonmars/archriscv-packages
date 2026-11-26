@@ -1,6 +1,15 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -28,7 +28,10 @@
+@@ -21,6 +21,8 @@
+   # log4j-core 2.25.5 wants jspecify 1.0.0, OpenSearch 3.10.1 brings 1.0.1
+   sed -e '/force("com.google.errorprone:error_prone_annotations/a\        force("org.jspecify:jspecify:1.0.1")' \
+     -i build.gradle
++  # OpenSearch's test-cluster startup deadline is too short on slow riscv64 builders.
++  patch -Np1 -i "${srcdir}/relax-yaml-rest-test-startup.patch"
+ }
+ 
+ build() {
+@@ -28,7 +30,10 @@
    export JAVA_HOME="/usr/lib/jvm/java-${_jdkver}-openjdk"
    export PATH="/usr/lib/jvm/java-${_jdkver}-openjdk/bin:$PATH"
    export GRADLE_OPTS="-Dbuild.snapshot=false -Dopensearch.version=${_opensearchver}"
@@ -12,3 +21,10 @@
      --exclude-task ":jacocoTestReport" \
      --exclude-task ":jacocoTestCoverageVerification"
  }
+@@ -40,3 +45,6 @@
+ 
+   install -Dm644 "${srcdir}/geospatial-${pkgver}/LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+ }
++
++source+=(relax-yaml-rest-test-startup.patch)
++sha256sums+=('7168ec5737d27b277ade08e58faef899450bb339378130037a921e519a7bac4a')
