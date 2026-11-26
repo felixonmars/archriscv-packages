@@ -1,0 +1,128 @@
+--- PKGBUILD
++++ PKGBUILD
+@@ -77,4 +77,8 @@
+   cargo fetch --locked --target host-tuple
+ 
++  # MozJPEG has no RISC-V SIMD backend and must build its scalar fallback.
++  patch -Np1 -d "$CARGO_HOME"/registry/src/*/mozjpeg-sys-2.2.2 \
++    -i "$srcdir/mozjpeg-sys-riscv64.patch"
++
+   # hwcodec expects upstream's own static FFmpeg build
+   patch -Np1 -d "$CARGO_HOME"/git/checkouts/hwcodec-*/*/ \
+@@ -89,14 +93,63 @@
+   printf '%s\n' 'Name: libyuv' 'Description: libyuv' 'Version: 0' 'Libs: -lyuv' \
+     > "$srcdir/pkgconfig/libyuv.pc"
+ 
+-  fvm install $_flutter_ver
+-  flutter --disable-analytics
+-  flutter precache --linux
++  fvm install $_flutter_ver --no-setup
++
++  local _flutter_root="$FVM_CACHE_PATH/versions/$_flutter_ver"
++  local _engine_out="$srcdir/flutter/engine/src/out/linux_release_riscv64"
++  local _engine_sdk="$_engine_out/engine-sdk"
++
++  # Flutter does not publish RISC-V engine artifacts for this revision.
++  mkdir -p "$_flutter_root/bin/cache/pkg"
++  cp -a "$srcdir/dart-sdk" "$_flutter_root/bin/cache/"
++  cp -a "$srcdir/sky_engine" "$srcdir/flutter_gpu" "$_flutter_root/bin/cache/pkg/"
++  printf '%s\n' "$_engine_rev" > "$_flutter_root/bin/internal/engine.version"
++  printf '%s\n' "$_engine_rev" > "$_flutter_root/bin/cache/engine-dart-sdk.stamp"
++
++  install -Dm755 "$_engine_sdk/lib/libflutter_linux_gtk.so" "$_engine_out/libflutter_linux_gtk.so"
++  cp -a "$_engine_sdk/include/flutter_linux" "$_engine_out/"
++  install -Dm644 "$_engine_sdk/data/icudtl.dat" "$_engine_out/icudtl.dat"
++  install -Dm755 "$_engine_sdk/bin/gen_snapshot" "$_engine_out/gen_snapshot"
++  install -Dm755 "$_engine_sdk/bin/font-subset" "$_engine_out/font-subset"
++  install -Dm755 "$_engine_sdk/bin/impellerc" "$_engine_out/impellerc"
++  cp -a "$_engine_sdk/shader_lib" "$_engine_out/"
++  install -Dm755 "$_engine_sdk/lib/libtessellator.so" "$_engine_out/libtessellator.so"
++  install -Dm755 "$_engine_sdk/lib/libpath_ops.so" "$_engine_out/libpath_ops.so"
++  cp -a "$srcdir/dart-sdk" "$_engine_out/"
++  mkdir -p "$_engine_out/gen/dart-pkg"
++  bsdtar -xf "$_engine_sdk/sdk/zip_archives/linux-riscv64/font-subset.zip" \
++    -C "$_engine_out/gen" const_finder.dart.snapshot
++  cp -a "$srcdir/sky_engine" "$srcdir/flutter_gpu" "$_engine_out/gen/dart-pkg/"
++  cp -a "$_engine_sdk/sdk/flutter_patched_sdk" "$_engine_out/"
++  cp -a "$_engine_sdk/sdk/flutter_patched_sdk" "$_engine_out/flutter_patched_sdk_product"
++
++  local _cache="$_flutter_root/bin/cache"
++  local _engine_cache="$_cache/artifacts/engine"
++
++  # local-engine mode still refreshes these host artifact caches on startup
++  mkdir -p "$_engine_cache/common"
++  ln -s "$_engine_out" "$_engine_cache/linux-riscv64"
++  ln -s "$_engine_out" "$_engine_cache/linux-riscv64-debug"
++  ln -s "$_engine_out" "$_engine_cache/linux-riscv64-profile"
++  ln -s "$_engine_out" "$_engine_cache/linux-riscv64-release"
++  ln -s "$_engine_out/flutter_patched_sdk" "$_engine_cache/common/"
++  ln -s "$_engine_out/flutter_patched_sdk_product" "$_engine_cache/common/"
++  printf '%s\n' "$_engine_rev" > "$_cache/flutter_sdk.stamp"
++  printf '%s\n' "$_engine_rev" > "$_cache/font-subset.stamp"
++  printf '%s\n' "$_engine_rev" > "$_cache/linux-sdk.stamp"
++
++  flutter --local-engine=linux_release_riscv64 \
++    --local-engine-host=linux_release_riscv64 \
++    --local-engine-src-path="$srcdir/flutter/engine/src" \
++    --disable-analytics
+ 
+   cd flutter
+   # upstream resolves its lockfile for a different Flutter version
+   cp "$srcdir/pubspec.lock" .
+-  flutter pub get --enforce-lockfile
++  flutter --local-engine=linux_release_riscv64 \
++    --local-engine-host=linux_release_riscv64 \
++    --local-engine-src-path="$srcdir/flutter/engine/src" \
++    pub get --enforce-lockfile
+   # the sub-windows need the same background; their plugin is in the pub cache
+   # https://github.com/rustdesk-org/rustdesk_desktop_multi_window/pull/41
+   patch -Np1 -d "$PUB_CACHE"/git/rustdesk_desktop_multi_window-*/ \
+@@ -124,19 +177,24 @@
+ 
+   cd flutter
+   # prepare() ran pub get; an implicit rerun would not enforce the lockfile
+-  flutter build linux --release --no-pub
++  # Clang treats -fno-plt as unused on riscv64 and the runner uses -Werror.
++  CFLAGS="${CFLAGS//-fno-plt/}" CXXFLAGS="${CXXFLAGS//-fno-plt/}" \
++    flutter --local-engine=linux_release_riscv64 \
++      --local-engine-host=linux_release_riscv64 \
++      --local-engine-src-path="$srcdir/flutter/engine/src" \
++      build linux --release --no-pub
+ }
+ 
+ check() {
+   cd $pkgname
+-  [[ $(flutter/build/linux/x64/release/bundle/$pkgname --version) == "$pkgver" ]]
++  [[ $(flutter/build/linux/riscv64/release/bundle/$pkgname --version) == "$pkgver" ]]
+ }
+ 
+ package() {
+   cd $pkgname
+ 
+   install -d "$pkgdir"/usr/{bin,lib}
+-  cp -a flutter/build/linux/x64/release/bundle "$pkgdir"/usr/lib/$pkgname
++  cp -a flutter/build/linux/riscv64/release/bundle "$pkgdir"/usr/lib/$pkgname
+   ln -s /usr/lib/$pkgname/$pkgname "$pkgdir"/usr/bin/$pkgname
+   # the plugins carry a RUNPATH into the build directory
+   patchelf --set-rpath '$ORIGIN' "$pkgdir"/usr/lib/$pkgname/lib/lib*_plugin.so
+@@ -150,4 +208,20 @@
+     "$pkgdir"/usr/share/icons/hicolor/scalable/apps/$pkgname.svg
+ }
+ 
++# use the matching RISC-V engine release for RustDesk's Flutter 3.44 source patches
++_flutter_ver=3.44.2
++_dart_ver=3.12.2
++_engine_rev=77e2e94772b6eb43759e34ed1ad7da4674e19cab
++source+=(
++	"dart-sdk-${_dart_ver}-riscv64.zip::https://storage.googleapis.com/dart-archive/channels/stable/release/${_dart_ver}/sdk/dartsdk-linux-riscv64-release.zip"
++	"flutter-engine-${_engine_rev}-riscv64.tar.gz::https://github.com/meta-flutter/flutter-engine/releases/download/linux-engine-sdk-release-riscv64-${_engine_rev}/linux-engine-sdk-release-riscv64-${_engine_rev}.tar.gz"
++	"sky_engine-${_engine_rev}.zip::https://storage.googleapis.com/flutter_infra_release/flutter/${_engine_rev}/sky_engine.zip"
++	"flutter_gpu-${_engine_rev}.zip::https://storage.googleapis.com/flutter_infra_release/flutter/${_engine_rev}/flutter_gpu.zip"
++	mozjpeg-sys-riscv64.patch)
++b2sums+=('02280a0cd684c6cd15e6259fca6dd1570e8122d950d26578998390c171b2bc55892f6ff51bdc1fef87d7a4ea78fee49aff3783664f02be11e96e0a26339d16e7'
++         'c512c0fe0f581668a7c6037e1dacb626dc333d2822c57371a44d6a93c550804958dc8f468e726ae5831dd1c24a9e39aa31d8ed68f73a740c5223c5b8fe22508e'
++         'a71c343e5772c55b20ca85197ff195a4d8b4dffba41c9d92e8f66bb24ef08fcdd7b11bb637a4c90d1f3234256193ab02ea91c971e4b0214287203d3448461dfc'
++         'b2d6dec6d25f991261dee70fb7a534aaa7b8b8c9d7e5d12d58bd182d39a88163d91519e616ba9492d51efea4554e219c6d685e2fd451f085da8f22f4a094b23e'
++         'b05ce5bb0c36c36941e9b868fb23481a9b5bb4b9444fc6fc6bef0064bcab9f232a5eeaa77177205d7f05342af14acb3e9a720096f2fa50f0fc230dc16b5f16e9')
++
+ # vim:set ts=2 sw=2 et:
