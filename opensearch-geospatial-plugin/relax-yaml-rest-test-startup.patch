@@ -1,0 +1,31 @@
+--- a/build.gradle
++++ b/build.gradle
+@@ -317,6 +317,28 @@
+     }))
+ }
+ 
++tasks.named("yamlRestTest").configure {
++    doFirst {
++        // OpenSearch allows 165 seconds for this node, but slow riscv64 builders
++        // can spend more than five minutes initializing before the ports are ready.
++        def timeoutMinutes = 10
++        def deadline = System.currentTimeMillis() + timeoutMinutes * 60 * 1000
++        testClusters.yamlRestTest.nodes.each { node ->
++            def logDir = node.getServerLog().toPath().getParent()
++            def portsFiles = ["http.ports", "transport.ports"].collect { logDir.resolve(it).toFile() }
++            while (portsFiles.any { it.exists() == false }) {
++                if (node.isProcessAlive() == false) {
++                    throw new GradleException("${node.getName()} exited before writing its ports files")
++                }
++                if (System.currentTimeMillis() >= deadline) {
++                    throw new GradleException("${node.getName()} did not write its ports files within ${timeoutMinutes} minutes")
++                }
++                Thread.sleep(500)
++            }
++        }
++    }
++}
++
+ run {
+     useCluster testClusters.integTest
+ }
