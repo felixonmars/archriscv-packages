@@ -1,0 +1,21 @@
+--- a/glib/gthread-posix.c
++++ b/glib/gthread-posix.c
+@@ -785,6 +785,18 @@
+ G_ALWAYS_INLINE static inline void
+ g_thread_yield_impl (void)
+ {
++#if defined (__linux__)
++  struct timespec resolution;
++
++  /* Without high-resolution timers, a short sleep waits for a kernel tick. */
++  if (clock_getres (CLOCK_MONOTONIC, &resolution) == 0 &&
++      (resolution.tv_sec != 0 || resolution.tv_nsec > 1))
++    {
++      sched_yield ();
++      return;
++    }
++#endif
++
+ #if defined (__linux__) || defined (__FreeBSD__) || defined (__APPLE__)
+   /* On select kernels where nanosleep with an extremely short timeout is known
+    * not to put the caller to sleep for a tick, prefer nanosleep to sched_yield,
