@@ -1,0 +1,32 @@
+--- PKGBUILD
++++ PKGBUILD
+@@ -38,4 +38,16 @@
+ 
++prepare() {
++  cd rolldown-1.2.16
++  cargo fetch --locked --target riscv64gc-unknown-linux-gnu
++}
++
+ build() {
+-  cd binaryen
++  cd rolldown-1.2.16
++  # Rolldown does not publish its native riscv64 binding.
++  CFLAGS="$CFLAGS -ffat-lto-objects" \
++    cargo build --frozen --release -p rolldown_binding --target riscv64gc-unknown-linux-gnu
++  install -m755 target/riscv64gc-unknown-linux-gnu/release/librolldown_binding.so \
++    "$srcdir/rolldown-binding.node"
++
++  cd "$srcdir"/binaryen
+ 
+@@ -73,3 +85,4 @@
+   cd "$srcdir"/emscripten
+-  python bootstrap.py < /dev/null  # Get rid of interactive prompt
++  NAPI_RS_NATIVE_LIBRARY_PATH="$srcdir/rolldown-binding.node" \
++    python bootstrap.py < /dev/null  # Get rid of interactive prompt
+ }
+@@ -114 +127,5 @@
+ }
++
++makedepends+=('rust')
++source+=('rolldown-1.2.16.tar.gz::https://github.com/rolldown/rolldown/archive/refs/tags/v1.2.16.tar.gz')
++sha512sums+=('e03c2b009e903748cb7ed54b419bf4ad028784af239247dfe3eae40099ab994ba14f7899a3272d6a6d2ff3445efca9f557bfac2b09cbe0166895b50c8fc52056')
