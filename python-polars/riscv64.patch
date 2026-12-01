@@ -1,19 +1,22 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -22,6 +22,7 @@
-     'python-wheel'
-     'python-setuptools'
- )
-+makedepends_riscv64=('lld')
- checkdepends=('python-pytest'
-               'python-pytest-xdist'
-               'python-matplotlib'
-@@ -54,6 +55,8 @@
+@@ -47,4 +47,5 @@
+ 
+ prepare() {
++    patch -Np1 -d "polars-$_tag" -i "$srcdir/polars-sorted-flag.patch"
      cd polars-$_tag/py-polars
+ 
+@@ -57,4 +58,6 @@
      python -m build --wheel --no-isolation
  
 +    # The pinned Rust toolchain defaults to BFD, which rejects --icf=safe.
 +    export RUSTFLAGS+=" -C link-arg=-fuse-ld=lld"
      export ZSTD_SYS_USE_PKG_CONFIG=1
      for runtime in 32 64 compat; do
-         maturin build -o dist --compression-enable-large-file-support --release --locked --strip --compatibility linux --manifest-path runtime/polars-runtime-$runtime/Cargo.toml
+@@ -143,2 +146,6 @@
+     _package_runtime 64 ", large dataset support"
+ }
++
++makedepends_riscv64=('lld')
++source+=("polars-sorted-flag.patch::https://github.com/pola-rs/polars/commit/26b1d58521ecb1cbf3ba8646232b246ac6be63e8.patch")
++b2sums+=('5b4974f6604343a491c57ca48be104ba10b89d7d4a01a1d8476248ecf3a90ca752be82b008fc1fcb9e28f462a9d9407b4e6840d7a49430e532c1329e83186825')
