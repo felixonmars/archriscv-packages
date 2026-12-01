@@ -1,6 +1,6 @@
 --- a/tests/integration/test_execute.py
 +++ b/tests/integration/test_execute.py
-@@ -431,44 +431,48 @@
+@@ -468,39 +468,43 @@
      flexmock(module).should_receive('command_for_process').and_return('grep')
  
      process = subprocess.Popen(['grep'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -13,7 +13,7 @@
          None,
      ).and_return(module.Exit_status.WARNING)
 -    other_process = subprocess.Popen(
--        ['sleep', '2'],
+-        ['sleep', '20'],
 +    # Wait for input instead of exiting on a timer that can expire on a slow builder.
 +    with subprocess.Popen(
 +        ['cat'],
@@ -21,12 +21,6 @@
          stdout=subprocess.PIPE,
          stderr=subprocess.STDOUT,
 -    )
--    flexmock(module).should_receive('interpret_exit_code').with_args(
--        ['sleep', '2'],
--        object,  # Depending on timing, the exit code can very. So don't expect a particular code.
--        'borg',
--        None,
--    ).and_return(module.Exit_status.STILL_RUNNING)
 -    flexmock(module).should_receive('output_buffers_for_process').with_args(process, ()).and_return(
 -        (process.stdout,),
 -    )
@@ -36,12 +30,6 @@
 -    ).and_return((other_process.stdout,))
 -    flexmock(other_process).should_call('kill').once()
 +    ) as other_process:
-+        flexmock(module).should_receive('interpret_exit_code').with_args(
-+            ['cat'],
-+            object,  # The process may not have exited yet when polled after kill().
-+            'borg',
-+            None,
-+        ).and_return(module.Exit_status.STILL_RUNNING)
 +        flexmock(module).should_receive('output_buffers_for_process').with_args(process, ()).and_return(
 +            (process.stdout,),
 +        )
@@ -54,7 +42,8 @@
 -    assert (
 -        tuple(
 -            module.log_outputs(
--                (process, other_process),
+-                main_process=other_process,
+-                stream_processes=(process,),
 -                exclude_stdouts=(),
 -                output_log_level=logging.INFO,
 -                borg_local_path='borg',
@@ -62,7 +51,8 @@
 +        assert (
 +            tuple(
 +                module.log_outputs(
-+                    (process, other_process),
++                    main_process=other_process,
++                    stream_processes=(process,),
 +                    exclude_stdouts=(),
 +                    output_log_level=logging.INFO,
 +                    borg_local_path='borg',
@@ -75,4 +65,4 @@
 -    )
  
  
- def test_log_outputs_vents_other_processes_when_one_exits():
+ def test_log_outputs_yields_sentinel_as_soon_as_all_stream_processes_exit():
