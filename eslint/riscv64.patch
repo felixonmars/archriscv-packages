@@ -1,11 +1,24 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -29,7 +29,7 @@
+@@ -24,12 +24,13 @@
+ 
+ prepare() {
+   cd $pkgname
++  patch -Np1 -i "$srcdir/rule-tester-timeout.patch"
+   npm install
+ }
  
  check() {
    cd $pkgname
--  node Makefile.js mocha || warning "Tests failed; known Node.js/yargs ESM issue: https://github.com/nodejs/node/issues/61971"
-+  ESLINT_MOCHA_TIMEOUT=60000 node Makefile.js mocha || warning "Tests failed; known Node.js/yargs ESM issue: https://github.com/nodejs/node/issues/61971"
+-  node Makefile.js mocha
++  ESLINT_MOCHA_TIMEOUT=60000 node Makefile.js mocha
  }
  
  package() {
+@@ -50,3 +51,6 @@
+   # Experimental dedup
+   rm -r "$pkgdir"/$mod_dir/node_modules/acorn
+ }
++
++source+=(rule-tester-timeout.patch)
++b2sums+=('24d2453a63085492c5969b4517c305fa04f29383482d7e03c7655e6c954e01260425964a8c60614d43712266437856ac6b37f2ac76259019959b0fbfc19a6d23')
