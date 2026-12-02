@@ -1,24 +1,38 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -197,6 +197,12 @@
+@@ -195,6 +195,20 @@
  
  prepare() {
    cd opentelemetry-python-contrib
++  # Apply the upstream fix for Falcon's flaky duration assertion.
++  patch -p1 -i "$srcdir/falcon-metric-timing.patch"
 +  # Wait for ASGI responses, restore propagators and make metric timing deterministic.
 +  patch -p1 -i "$srcdir/asgi-metric-timing.patch"
 +  # Exclude client and scheduling overhead from Django metric expectations.
 +  patch -p1 -i "$srcdir/django-metric-timing.patch"
-+  # Allow client/server timing overhead on slower builders, following upstream #4665.
++  # Exclude test client overhead from Flask duration assertions.
++  patch -p1 -i "$srcdir/flask-metric-timing.patch"
++  # psutil can omit process I/O counters when /proc/<pid>/io is unavailable.
++  patch -p1 -i "$srcdir/system-metrics-process-io.patch"
++  # Make Tornado's concurrent request timing independent of network overhead.
 +  patch -p1 -i "$srcdir/tornado-metric-timing.patch"
++  # Exclude urllib setup and instrumentation overhead from duration assertions.
++  patch -p1 -i "$srcdir/urllib-metric-timing.patch"
    # Update tests for Starlette's routing API and metric attributes.
    patch -p1 -i "$srcdir/starlette-tests.patch"
    # Disable native FastAPI telemetry in tests of the contrib instrumentor.
-@@ -931,3 +937,8 @@
+@@ -936,3 +950,14 @@
    cd opentelemetry-python-contrib/instrumentation/opentelemetry-instrumentation-wsgi
    python -m installer --destdir="$pkgdir" dist/*.whl
  }
 +
-+source+=(asgi-metric-timing.patch django-metric-timing.patch tornado-metric-timing.patch)
++source+=(asgi-metric-timing.patch django-metric-timing.patch flask-metric-timing.patch
++         system-metrics-process-io.patch tornado-metric-timing.patch urllib-metric-timing.patch
++         falcon-metric-timing.patch::https://github.com/open-telemetry/opentelemetry-python-contrib/commit/f2f3b4c6bbce704613b2c93e93499a5d98a0bb4a.patch?full_index=1)
 +sha256sums+=('ce2ecafa06a61967f0fb8282beb7adf643a210b3c1e30a762577099a7a1c7b30'
-+            'c0f79c8e70fe61f32149754af2b337dc537cf8147efd12f8bf867a779e6a659f'
-+            'a1477fc7a7ebea0d26c76a3a5cc4cc9cd18b76133d210d027be6aa0d9d32b093')
++            '8ed6ab4f417ecd2c890e07f51329deacb6efa9aecd86ae03805c202df4f7abb2'
++            '024ca6ae3d3cd5f209e8a493c2690d697b7ad8cb2ea86905e1f840a46d9cd2ce'
++            'f338cb59b7bb4a829db2d34fbe27acc4f5d80b6f7564964b99b3bcb9589e286b'
++            '7da983f0664ad5df861b0fb05e27809e7e19a08227bb67d210232f5c3a691216'
++            '2c46650e0e0d664073d391be5ee2a23bbe24a9baf071073bf374407fb208a003'
++            '794cde71250599c06c89c30ff8e9349159de74825af8ca6a90802ed37b79ca32')

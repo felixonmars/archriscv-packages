@@ -1,0 +1,205 @@
+--- a/instrumentation/opentelemetry-instrumentation-urllib/tests/test_metrics_instrumentation.py
++++ b/instrumentation/opentelemetry-instrumentation-urllib/tests/test_metrics_instrumentation.py
+@@ -3,7 +3,6 @@
+ 
+ 
+ from platform import python_implementation
+-from timeit import default_timer
+ from unittest.mock import patch
+ from urllib import request
+ from urllib.parse import urlencode
+@@ -81,10 +80,10 @@
+         ]
+ 
+     def test_basic_metric(self):
+-        start_time = default_timer()
+-        with request.urlopen(self.URL) as result:
+-            client_duration_estimated = (default_timer() - start_time) * 1000
+-
++        with (
++            patch(f"{SCOPE}.default_timer", side_effect=[1.0, 1.125]),
++            request.urlopen(self.URL) as result,
++        ):
+             metrics = self.get_sorted_metrics(SCOPE)
+             self.assertEqual(len(metrics), 3)
+ 
+@@ -99,7 +98,7 @@
+             self.assert_metric_expected(
+                 client_duration,
+                 self.create_histogram_data_points(
+-                    client_duration_estimated,
++                    125,
+                     attributes={
+                         "http.status_code": int(result.code),
+                         "http.method": "GET",
+@@ -111,7 +110,6 @@
+                         "net.peer.port": 80,
+                     },
+                 ),
+-                est_value_delta=40,
+             )
+ 
+             self.assertEqual(
+@@ -157,10 +155,10 @@
+             )
+ 
+     def test_basic_metric_new_semconv(self):
+-        start_time = default_timer()
+-        with request.urlopen(self.URL) as result:
+-            duration_s = default_timer() - start_time
+-
++        with (
++            patch(f"{SCOPE}.default_timer", side_effect=[1.0, 1.125]),
++            request.urlopen(self.URL) as result,
++        ):
+             metrics = self.get_sorted_metrics(SCOPE)
+             self.assertEqual(len(metrics), 3)
+ 
+@@ -175,7 +173,7 @@
+             self.assert_metric_expected(
+                 client_request_duration,
+                 self.create_histogram_data_points(
+-                    duration_s,
++                    0.125,
+                     attributes={
+                         "http.response.status_code": int(result.code),
+                         "http.request.method": "GET",
+@@ -185,7 +183,6 @@
+                     },
+                     explicit_bounds=HTTP_DURATION_HISTOGRAM_BUCKETS_NEW,
+                 ),
+-                est_value_delta=40,
+             )
+ 
+             self.assertEqual(
+@@ -225,11 +222,10 @@
+             )
+ 
+     def test_basic_metric_both_semconv(self):
+-        start_time = default_timer()
+-        with request.urlopen(self.URL) as result:
+-            duration_s = default_timer() - start_time
+-            duration = max(round(duration_s * 1000), 0)
+-
++        with (
++            patch(f"{SCOPE}.default_timer", side_effect=[1.0, 1.125]),
++            request.urlopen(self.URL) as result,
++        ):
+             metrics = self.get_sorted_metrics(SCOPE)
+             self.assertEqual(len(metrics), 6)
+ 
+@@ -247,7 +243,7 @@
+             self.assert_metric_expected(
+                 client_duration,
+                 self.create_histogram_data_points(
+-                    duration,
++                    125,
+                     attributes={
+                         "http.status_code": int(result.code),
+                         "http.method": "GET",
+@@ -259,7 +255,6 @@
+                         "net.peer.port": 80,
+                     },
+                 ),
+-                est_value_delta=40,
+             )
+ 
+             self.assertEqual(
+@@ -309,7 +304,7 @@
+             self.assert_metric_expected(
+                 client_request_duration,
+                 self.create_histogram_data_points(
+-                    duration_s,
++                    0.125,
+                     attributes={
+                         "http.response.status_code": int(result.code),
+                         "http.request.method": "GET",
+@@ -319,7 +314,6 @@
+                     },
+                     explicit_bounds=HTTP_DURATION_HISTOGRAM_BUCKETS_NEW,
+                 ),
+-                est_value_delta=40,
+             )
+ 
+             self.assertEqual(
+@@ -362,10 +356,10 @@
+         data = {"header1": "value1", "header2": "value2"}
+         data_encoded = urlencode(data).encode()
+ 
+-        start_time = default_timer()
+-        with request.urlopen(self.URL_POST, data=data_encoded) as result:
+-            client_duration_estimated = (default_timer() - start_time) * 1000
+-
++        with (
++            patch(f"{SCOPE}.default_timer", side_effect=[1.0, 1.125]),
++            request.urlopen(self.URL_POST, data=data_encoded) as result,
++        ):
+             metrics = self.get_sorted_metrics(SCOPE)
+             self.assertEqual(len(metrics), 3)
+ 
+@@ -379,7 +373,7 @@
+             self.assert_metric_expected(
+                 client_duration,
+                 self.create_histogram_data_points(
+-                    client_duration_estimated,
++                    125,
+                     attributes={
+                         "http.status_code": int(result.code),
+                         "http.method": "POST",
+@@ -391,7 +385,6 @@
+                         "net.peer.port": 80,
+                     },
+                 ),
+-                est_value_delta=40,
+             )
+ 
+             self.assertEqual(
+@@ -440,11 +433,10 @@
+         url = "http://mock:8080/status/200"
+         Entry.single_register(Entry.GET, url, body=b"Hello!")
+ 
+-        start_time = default_timer()
+-        with request.urlopen(url) as result:
+-            duration_s = default_timer() - start_time
+-            duration = max(round(duration_s * 1000), 0)
+-
++        with (
++            patch(f"{SCOPE}.default_timer", side_effect=[1.0, 1.125]),
++            request.urlopen(url) as result,
++        ):
+             metrics = self.get_sorted_metrics(SCOPE)
+             self.assertEqual(len(metrics), 6)
+ 
+@@ -461,7 +453,7 @@
+             self.assert_metric_expected(
+                 client_duration,
+                 self.create_histogram_data_points(
+-                    duration,
++                    125,
+                     attributes={
+                         "http.status_code": int(result.code),
+                         "http.method": "GET",
+@@ -473,14 +465,13 @@
+                         "net.peer.port": 8080,
+                     },
+                 ),
+-                est_value_delta=40,
+             )
+ 
+             self.assertEqual(client_request_duration.name, HTTP_CLIENT_REQUEST_DURATION)
+             self.assert_metric_expected(
+                 client_request_duration,
+                 self.create_histogram_data_points(
+-                    duration_s,
++                    0.125,
+                     attributes={
+                         "http.response.status_code": int(result.code),
+                         "http.request.method": "GET",
+@@ -490,7 +481,6 @@
+                     },
+                     explicit_bounds=HTTP_DURATION_HISTOGRAM_BUCKETS_NEW,
+                 ),
+-                est_value_delta=40,
+             )
+ 
+         # The network attributes are server-side span attributes: they belong on

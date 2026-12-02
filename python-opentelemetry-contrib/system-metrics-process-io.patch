@@ -1,0 +1,60 @@
+--- a/instrumentation/opentelemetry-instrumentation-system-metrics/tests/test_system_metrics.py
++++ b/instrumentation/opentelemetry-instrumentation-system-metrics/tests/test_system_metrics.py
+@@ -9,6 +9,8 @@
+ from platform import python_implementation
+ from unittest import mock, skipIf
+ 
++import psutil
++
+ from opentelemetry.instrumentation.system_metrics import (
+     _DEFAULT_CONFIG,
+     OTEL_PYTHON_SYSTEM_METRICS_EXCLUDED_METRICS,
+@@ -106,7 +108,6 @@
+             "process.cpu.time",
+             "process.cpu.utilization",
+             "process.memory.usage",
+-            "process.disk.io",
+             "process.memory.virtual",
+             "process.thread.count",
+             f"process.runtime.{self.implementation}.memory",
+@@ -117,6 +118,8 @@
+         ]
+ 
+         # platform dependent metrics
++        if hasattr(psutil.Process, "io_counters"):
++            observer_names.append("process.disk.io")
+         if sys.platform != "win32":
+             observer_names.append(
+                 "process.open_file_descriptor.count",
+@@ -167,11 +170,12 @@
+             "process.memory.virtual",
+             "process.cpu.time",
+             "process.thread.count",
+-            "process.disk.io",
+             "process.context_switches",
+             "process.cpu.utilization",
+         ]
+         # platform dependent metrics
++        if hasattr(psutil.Process, "io_counters"):
++            observer_names.append("process.disk.io")
+         if sys.platform != "win32":
+             observer_names.append(
+                 "process.open_file_descriptor.count",
+@@ -818,7 +822,7 @@
+         expected = [_SystemMetricsResult({}, 42)]
+         self._test_metrics("process.thread.count", expected)
+ 
+-    @mock.patch("psutil.Process.io_counters")
++    @mock.patch("psutil.Process.io_counters", create=True)
+     def test_process_disk_io(self, mock_process_io_counters):
+         PIOCounters = namedtuple("PIOCounters", ["read_bytes", "write_bytes"])
+ 
+@@ -830,7 +834,7 @@
+         ]
+         self._test_metrics("process.disk.io", expected)
+ 
+-    @mock.patch("psutil.Process.io_counters")
++    @mock.patch("psutil.Process.io_counters", create=True)
+     def test_process_disk_io_not_implemented_error(self, mock_process_io_counters):
+         mock_process_io_counters.side_effect = NotImplementedError
+ 
