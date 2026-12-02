@@ -1,15 +1,6 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -1,7 +1,6 @@
- # Maintainer: Filipe Laíns (FFY00) <lains@archlinux.org>
- 
--pkgbase=srslte
--pkgname=($pkgbase $pkgbase-avx2)
-+pkgname=srslte
- _pkgname=srsRAN_4G
- pkgver=25.10
- _pkgver=release_${pkgver//./_}
-@@ -24,6 +23,9 @@
+@@ -25,6 +25,9 @@
  prepare() {
    cd $_pkgname-$_pkgver
  
@@ -19,24 +10,31 @@
    # Using too old of a version to even attempt to properly fix these
    sed -e '/-Werror\"/d' -i CMakeLists.txt
    CXXFLAGS+=' -Wno-error -Wp,-U_GLIBCXX_ASSERTIONS'
-@@ -49,6 +51,8 @@
+@@ -43,17 +46,19 @@
+   cd "$srcdir"/$_pkgname-$_pkgver/build
+   export PKG_CONFIG_PATH=/usr/lib/mbedtls3/pkgconfig
+ 
+-  # Keep the instruction set independent of the build host for both variants.
+-  # The x86 LTE PHY needs SSE4.1: https://github.com/srsran/srsRAN_4G/issues/618
++  # Match the RISC-V package baseline regardless of the build host.
+   cmake .. \
+     -DCMAKE_INSTALL_PREFIX=/usr \
+     -DCMAKE_BUILD_TYPE=Release \
+-    -DGCC_ARCH=x86-64 \
++    -DGCC_ARCH=rv64gc \
+     -DAUTO_DETECT_ISA=OFF \
+-    -DHAVE_SSE=ON
++    -DHAVE_SSE=OFF
  
    make
  
-+  # Use a "multi-line comment" to keep patch from rotting
-+  : <<'COMMENT_SEPARATOR'
++  # AVX2 is x86-specific.
++  return
++
    echo 'Building srslte-avx2...'
    cd "$srcdir"/$_pkgname-avx2-$_pkgver/build
  
-@@ -59,6 +63,7 @@
-     -DHAVE_AVX2=True
- 
-   make
-+COMMENT_SEPARATOR
- }
- 
- check() {
-@@ -67,11 +72,6 @@
+@@ -74,11 +79,6 @@
  
  # network_utils_test fails on build server
    ctest $(echo $MAKEFLAGS | grep -Po '\-j[0-9][0-9]*') -E 'network_utils_test|s1ap_test|ngap_test'
@@ -48,11 +46,12 @@
  }
  
  package_srslte() {
-@@ -92,3 +92,8 @@
+@@ -99,3 +99,9 @@
  
    make DESTDIR="$pkgdir" install
  }
 +
++pkgname=(${pkgname[@]/srslte-avx2})
 +source+=(srslte-riscv.patch::https://github.com/srsran/srsRAN_4G/commit/9d4bab2b6cf35ef5a47e6e443357d88793c2ff1b.diff
 +         srslte-riscv-fixes.patch)
 +sha512sums+=('8df4453c9f89c7088337057038eede41c7a471c5a7d34b08d337e86ffe8c5278954f2bef63219597221d51e9b3d23575beb5c988c8b2e30c47042840b86ab749'
