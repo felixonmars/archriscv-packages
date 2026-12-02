@@ -1,21 +1,92 @@
 --- a/instrumentation/opentelemetry-instrumentation-tornado/tests/test_metrics_instrumentation.py
 +++ b/instrumentation/opentelemetry-instrumentation-tornado/tests/test_metrics_instrumentation.py
-@@ -226,15 +226,16 @@
-         def metrics_delta(delta):
-             return 0.05 if platform.python_implementation() == "PyPy" else delta
+@@ -3,7 +3,6 @@
  
-+        # Allow transport and scheduling overhead on slower builders, as on PyPy.
-         self.assertAlmostEqual(
-             abs(req1_server_duration_data_point.sum / 1000.0 - req1_client_duration_data_point.sum),
-             0.0,
--            delta=metrics_delta(0.01),
-+            delta=0.05,
-         )
-         self.assertAlmostEqual(
-             abs(req2_server_duration_data_point.sum / 1000.0 - req2_client_duration_data_point.sum),
-             0.0,
--            delta=metrics_delta(0.02),
-+            delta=0.05,
+ 
+ import asyncio
+-import platform
+ from timeit import default_timer
+ from unittest.mock import patch
+ 
+@@ -46,7 +45,7 @@
+ from .test_instrumentation import (  # pylint: disable=no-name-in-module,import-error
+     TornadoTest,
+ )
+-from .tornado_test_app import make_app
++from .tornado_test_app import SlowHandler, make_app
+ 
+ NEW_SERVER_METRICS = (
+     "http.server.request.duration",
+@@ -193,9 +192,26 @@
+         """
+         Test that metrics can handle concurrent requests and calculate in an async-safe way.
+         """
+-        req1 = self.http_client.fetch(self.get_url("/slow?duration=1.0"))
+-        req2 = self.http_client.fetch(self.get_url("/async"))
+-        await asyncio.gather(req1, req2)
++        slow_started = asyncio.Event()
++        fast_finished = asyncio.Event()
++
++        async def wait_for_fast_request(_handler):
++            slow_started.set()
++            await fast_finished.wait()
++
++        # The slow handler stays active through the fast request. Sample the
++        # server clock at slow start, fast start, fast finish, and slow finish.
++        with (
++            patch.object(SlowHandler, "get", wait_for_fast_request),
++            patch(f"{SCOPE}.default_timer", side_effect=(1.0, 2.0, 2.125, 3.0)),
++        ):
++            slow_request = self.http_client.fetch(self.get_url("/slow"))
++            try:
++                await slow_started.wait()
++                fast_response = await self.http_client.fetch(self.get_url("/async"))
++            finally:
++                fast_finished.set()
++                slow_response = await slow_request
+ 
+         metrics = self.get_sorted_metrics(SCOPE)
+         self.assertEqual(len(metrics), 7)
+@@ -220,36 +236,12 @@
+             dp for dp in server_duration.data.data_points if "/async" in dp.attributes.get("http.target")
          )
  
-         # Make sure duration is roughly equivalent to expected (req1/slow) should be around 1 second
+-        # Server and client durations should be similar (adjusting for msecs vs secs)
+-
+-        # Give bigger delta for PyPy coarse timers
+-        def metrics_delta(delta):
+-            return 0.05 if platform.python_implementation() == "PyPy" else delta
+-
+-        self.assertAlmostEqual(
+-            abs(req1_server_duration_data_point.sum / 1000.0 - req1_client_duration_data_point.sum),
+-            0.0,
+-            delta=metrics_delta(0.05),
+-        )
+-        self.assertAlmostEqual(
+-            abs(req2_server_duration_data_point.sum / 1000.0 - req2_client_duration_data_point.sum),
+-            0.0,
+-            delta=metrics_delta(0.05),
+-        )
+-
+-        # Make sure duration is roughly equivalent to expected (req1/slow) should be around 1 second
+-        self.assertAlmostEqual(
+-            req1_server_duration_data_point.sum / 1000.0,
+-            1.0,
+-            delta=metrics_delta(0.1),
+-            msg="Should have been about 1 second",
+-        )
+-        self.assertAlmostEqual(
+-            req2_server_duration_data_point.sum / 1000.0,
+-            0.0,
+-            delta=metrics_delta(0.1),
+-            msg="Should have been really short",
+-        )
++        # Client metrics use Tornado's request time, which includes network
++        # and event-loop overhead outside the instrumentor's server timer.
++        self.assertEqual(req1_client_duration_data_point.sum, slow_response.request_time)
++        self.assertEqual(req2_client_duration_data_point.sum, fast_response.request_time)
++        self.assertEqual(req1_server_duration_data_point.sum, 2000)
++        self.assertEqual(req2_server_duration_data_point.sum, 125)
+ 
+     def test_metric_uninstrument(self):
+         self.fetch("/")
