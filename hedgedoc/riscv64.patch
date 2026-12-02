@@ -1,21 +1,25 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -28,6 +28,8 @@
-   cd "${pkgname}-${pkgver}"
-   #sed -i 's/16.x/18.x/g' package.json
-   export NODE_OPTIONS=--openssl-legacy-provider
-+  # Backport the settled-promise guard from yarnpkg/berry#7249.
-+  patch -Np1 -F0 -i "$srcdir/yarn-4.13.0-got-settled-promise.patch"
- }
+@@ -32,8 +32,10 @@
  
  build() {
+   cd "${pkgname}-${pkgver}"
+-  yarn install
+-  yarn run build
++  # Yarn 4.18.1 fixes the retry race in the bundle selected by .yarnrc.yml.
++  local -x YARN_IGNORE_PATH=1
++  node "$srcdir/yarn-4.18.1.cjs" install
++  node "$srcdir/yarn-4.18.1.cjs" run build
+ }
+ 
+ package() {
 @@ -137,3 +139,9 @@
    # Install systemd service file.
    install -Dm0644 -t "${pkgdir}/usr/lib/systemd/system/" "${srcdir}"/hedgedoc.service
  }
 +
-+source+=('yarn-4.13.0-got-settled-promise.patch')
-+sha256sums+=('50bbac0cd1a068f41ab1a648ab78834b7d53767871d720be6fd3ffbbd6bb1027')
++source+=(yarn-4.18.1.cjs::https://repo.yarnpkg.com/4.18.1/packages/yarnpkg-cli/bin/yarn.js)
++sha256sums+=('a28ad591febb769f939c11f82f89bacad0b0fac0c884d3b78fa2aaaee970907e')
 +
 +# sqlite3's bundled node-gyp 8 still imports distutils.
-+makedepends+=('python-setuptools')
++makedepends=(${makedepends[@]/yarn} 'python-setuptools')
