@@ -1,22 +1,20 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -109,10 +109,14 @@
-     popd
+@@ -111,4 +111,5 @@
  
      cd "${srcdir}/${pkgname}-${pkgver}"
 +    patch -Np1 -i "${srcdir}/0004-riscv64-test-timeout.patch"
      go mod download -modcacherw
  }
- 
- build() {
+@@ -118,4 +119,7 @@
+     export CGO_ENABLED=1
+     export CGO_CPPFLAGS="${CPPFLAGS}"
 +    # Clang treats -fno-plt as unused on riscv64, which fails runtime/cgo under -Werror.
 +    CFLAGS=${CFLAGS/-fno-plt/}
 +    CXXFLAGS=${CXXFLAGS/-fno-plt/}
-     export CGO_CPPFLAGS="${CPPFLAGS}"
      export CGO_CFLAGS="${CFLAGS}"
      export CGO_CXXFLAGS="${CXXFLAGS}"
-@@ -209,3 +213,6 @@
- 
+@@ -212,2 +216,5 @@
      install -Dm644 schema.json -t "${pkgdir}/usr/share/${pkgname}"
  }
 +
