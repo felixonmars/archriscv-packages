@@ -1,0 +1,28 @@
+--- a/tests/lib/tools/_fake_sessions_api.py
++++ b/tests/lib/tools/_fake_sessions_api.py
+@@ -1000,6 +1000,8 @@
+     def __init__(self) -> None:
+         self._ticks = 0
+         super().__init__(JumpingSelector(self))
++        # asyncio uses this resolution to decide how early to run scheduled callbacks.
++        self._clock_resolution = self.RESOLUTION
+ 
+     @override
+     def time(self) -> float:
+--- a/tests/lib/tools/test_session_runner.py
++++ b/tests/lib/tools/test_session_runner.py
+@@ -315,9 +315,12 @@
+ def test_threads_do_not_share_a_shell(shell: list[Any], limit: int | None) -> None:
+     child_call = bash("c", "X=child; touch done", CHILD)
+     primary_call = bash("a", "until [ -e done ]; do sleep 0.01; done; echo ${X:-unset}")
+-    steps = [*requiring_action(child_call), (0.3, "emit_calls", primary_call)]
++    steps = [
++        *requiring_action(child_call),
++        *timed(0.3, [("emit_calls", primary_call), posted("a"), ("cancel_consumer",)]),
++    ]
+ 
+-    trace = run(steps, backend="asyncio", tools=shell, until=1, max_concurrent_calls=limit)
++    trace = run(steps, backend="asyncio", tools=shell, until=30, max_concurrent_calls=limit)
+ 
+     assert trace.texts_sent("a")[0] == "unset"
+ 
