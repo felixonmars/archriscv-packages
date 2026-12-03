@@ -1,15 +1,15 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -43,6 +43,8 @@
-   # Mock Feishu APIs so the media test cannot leak requests into later tests.
-   # https://github.com/QwenLM/qwen-code/pull/13170
-   patch -p1 -i "$srcdir/feishu-media-test.patch"
+@@ -37,6 +37,8 @@
+ 
+ prepare() {
+   cd $pkgname
 +  patch -Np1 -i "$srcdir/riscv64-build.patch"
 +  patch -Np1 -i ../riscv64-tests.patch
    # npm 12 returns pack metadata keyed by package name instead of an array.
    # https://github.com/npm/cli/pull/9247
    sed -i 's/const packs = JSON\.parse(stdout)/const packs = Object.values(JSON.parse(stdout))/' \
-@@ -79,13 +81,35 @@
+@@ -67,13 +69,39 @@
    # https://github.com/nodejs/node/issues/64549
    sed -i "s/it('retains the original write error/it.skip('retains the original write error/" \
      packages/cli/src/acp-integration/acp-output.test.ts
@@ -42,19 +42,23 @@
 +    node_modules/lightningcss/lightningcss.linux-riscv64-gnu.node
 +  cp "$srcdir/node-rs-3b2896520f4274d74aab262436e93e2cfbd4966f/target/release/libnode_rs_jieba.so" \
 +    node_modules/@node-rs/jieba/jieba.linux-riscv64-gnu.node
++  # Both Landlock and Bubblewrap use this helper to relay stdin.
++  mkdir -p packages/core/vendor/landlock-run/riscv64-linux
++  cc $CFLAGS $LDFLAGS -o packages/core/vendor/landlock-run/riscv64-linux/qwen-landlock-run \
++    packages/core/vendor/landlock-run/src/qwen-landlock-run.c
    npm run build
    npm run bundle
    local bundled=$(jq '.dependencies + .optionalDependencies | keys' package.json)
-@@ -129,7 +153,7 @@
-   npm pkg set 'workspaces[]=!packages/mobile-mcp'
-   # NODE_OPTIONS gives Node's Web Storage one shared backing file; keep Vitest
-   # files serial so another jsdom test cannot clear draft storage mid-test.
--  npm run test --workspaces --if-present -- --testTimeout=30000 --no-file-parallelism --exclude="$test_exclude"
-+  npm run test --workspaces --if-present -- --testTimeout=70000 --hookTimeout=70000 --coverage.enabled=false --no-file-parallelism --exclude="$test_exclude"
+@@ -111,7 +139,7 @@
+   # https://github.com/QwenLM/qwen-code/pull/10842
+   # Use upstream's shared CI budget for cold memory scans on build workers.
+   # https://github.com/QwenLM/qwen-code/pull/13376
+-  CI=true npm run test --workspaces --if-present -- --testTimeout=30000 \
++  CI=true npm run test --workspaces --if-present -- --testTimeout=70000 --hookTimeout=70000 \
+     --coverage.enabled=false --no-file-parallelism --retry=2 \
+     --exclude="$test_exclude"
  }
- 
- package() {
-@@ -138,3 +162,23 @@
+@@ -122,3 +150,23 @@
    install -vDm644 -t "$pkgdir/usr/share/doc/$pkgname" README.md
    install -vDm644 -t "$pkgdir/usr/share/licenses/$pkgname" LICENSE
  }
@@ -66,14 +70,14 @@
 +         "tailwindcss-4.3.2.tar.gz::https://github.com/tailwindlabs/tailwindcss/archive/refs/tags/v4.3.2.tar.gz"
 +         "lightningcss-1.32.0.tar.gz::https://github.com/parcel-bundler/lightningcss/archive/refs/tags/v1.32.0.tar.gz"
 +         "node-rs-3b2896520f4274d74aab262436e93e2cfbd4966f.tar.gz::https://github.com/napi-rs/node-rs/archive/3b2896520f4274d74aab262436e93e2cfbd4966f.tar.gz")
-+sha256sums+=('50db4f2782b2598496ed740ef3e65d790fd21842123d0dbde647d0621f7ee7cb'
-+             '159a3c4b76311aab1a9f9798447e634a65842206b8f47a3f6a8d7aca9f00ee1d'
++sha256sums+=('0d46b113e25c48754aa8b3701389df91c97d7ce1bc7d27ff68c3dd3579e42661'
++             '31dd3e7b4c23bcd3265f22090580aaf6fc7e0938a272574798481592840a28a0'
 +             '683cacd67f676bfff4d4482ec2158780c98ef511109560baa26252094bd22e7e'
 +             '608268447ff0c939da732245e0dbd77d24edfe22fa6b705b402626992361b741'
 +             'ca67b9ba532d439f5f91d23debfc2543d6decac130ee88bc4c66202fc7173ad9'
 +             '4bdb1a651f24888f3ad53400d1bfdfb7cc451ae75e0a1a0413b268f356a8f699')
-+b2sums+=('7fd6faedf81bbc62107a1d197f2c974758e1e46ae806b0181fc2925b163e873e0f41cf3f507b804a389f8b95da400053869fc9780050c962baab4cbfd63eac39'
-+         'f0135a67224ab5cb7a61fb0bea2d2672478322fabf095249047d16707c804b7998e3b464f61cd51e4a8c9342cd8e7f568abd2129fc04ab4d935c3bb1c4a9c398'
++b2sums+=('61bd8f9e40c5d5b1b0072d9b7316f51dc501aff2e345887df1d78e28b1bf9f3d1707a37e303ba9f1aaf785eaead38459eb1fdef86f12b6a2fd89266960b11cf9'
++         '4741be4d34def64436146e42df41b0c43e3f46e69939d8ee92ea2abf55c56893d0eed1f8ab263706b18f7d0dd3465d3e4f1515f551278ee3274bda2795fe9cfc'
 +         'f41ab609e042f191a3df7c0a677e5f958ac731bb36e7e6cacd988ee8273f276f9099db3d43af8496c72ab0bdd59b048d7bd502386710b54b380e52a5310942e6'
 +         '6221b574173fec02d401c14fd77661be2762cd3d555034488d0d4b0ad83348b4409a41216f9a1e7acaecbb85059e399473aa49d44d4cd0914fe35d3c6889da47'
 +         'f17877617924aaac34a17f8ba10ccd6fc6e8ef057481f3f69772b0ce93eb2dde5638f3107d21cd26b0c1cd27bc31729318ee7fa5927c717c9d1c6b2686635e29'
