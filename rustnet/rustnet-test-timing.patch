@@ -1,0 +1,62 @@
+--- a/src/accounts.rs
++++ b/src/accounts.rs
+@@ -266,7 +266,12 @@
+                     .stdout(Stdio::null())
+                     .spawn()
+                     .unwrap();
+-                let deadline = Instant::now() + Duration::from_secs(5);
++                let child_timeout = if cfg!(target_arch = "riscv64") {
++                    Duration::from_secs(30)
++                } else {
++                    Duration::from_secs(5)
++                };
++                let deadline = Instant::now() + child_timeout;
+                 loop {
+                     if let Some(status) = child.try_wait().unwrap() {
+                         assert!(status.success(), "headless shutdown regression: {status}");
+--- a/src/ui/snapshot_tests.rs
++++ b/src/ui/snapshot_tests.rs
+@@ -3186,6 +3186,7 @@
+         key(KeyCode::End, &mut state, &regions);
+         let (last, regions) = frame(&mut state);
+         assert_ne!(last, open);
++        let last_offset = state.health_scroll.offset();
+         let wheel = MouseEvent {
+             kind: MouseEventKind::ScrollUp,
+             column: regions.findings_area.x + 1,
+@@ -3198,12 +3199,16 @@
+             &mut test_support::empty_ctx(&app, &mut state, &regions),
+         )
+         .unwrap();
+-        let (scrolled, regions) = frame(&mut state);
+-        assert_ne!(scrolled, last);
+-        key(KeyCode::Char('v'), &mut state, &regions);
++        let (_, scrolled_regions) = frame(&mut state);
++        let scrolled_offset = state.health_scroll.offset();
++        assert!(scrolled_offset < last_offset);
++        key(KeyCode::Char('v'), &mut state, &scrolled_regions);
+         assert_eq!(frame(&mut state).0, endpoints);
+-        key(KeyCode::Char('V'), &mut state, &regions);
+-        assert_eq!(frame(&mut state).0, scrolled);
++        key(KeyCode::Char('V'), &mut state, &scrolled_regions);
++        // The attempt expiry countdown can tick between renders.
++        let (_, regions) = frame(&mut state);
++        assert_eq!(state.health_scroll.offset(), scrolled_offset);
++        assert_eq!(regions.health_rows, scrolled_regions.health_rows);
+         key(KeyCode::Char('g'), &mut state, &regions);
+         let (_, regions) = frame(&mut state);
+         key(KeyCode::Char(' '), &mut state, &regions);
+@@ -5470,7 +5475,12 @@
+ fn wide_dashboards_do_not_add_section_controls_or_depend_on_compact_selection() {
+     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+     let app = test_app();
+-    let connections = overview_connections();
++    let mut connections = overview_connections();
++    // Future activity timestamps render as zero age throughout the comparison.
++    let last_activity = SystemTime::now() + Duration::from_secs(3600);
++    for connection in &mut connections {
++        connection.last_activity = last_activity;
++    }
+     for tab in [0, 1, 3] {
+         let mut state = UiState {
+             selected_tab: tab,
