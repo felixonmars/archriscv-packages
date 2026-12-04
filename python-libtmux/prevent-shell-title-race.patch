@@ -1,0 +1,30 @@
+--- a/tests/test_formats.py
++++ b/tests/test_formats.py
+@@ -33,6 +33,8 @@
+ 
+     pane = window.active_pane
+     assert pane is not None
++    # The shell prompt can overwrite the title while the test reads it back.
++    pane.set_option("allow-set-title", "off")
+     pane.set_title(value)
+     assert pane.pane_title == value
+ 
+--- a/tests/test_neo.py
++++ b/tests/test_neo.py
+@@ -339,6 +339,8 @@
+     pane = session.active_window.active_pane
+     assert pane is not None
+ 
++    # An interactive shell can write its prompt title during the refresh.
++    pane.set_option("allow-set-title", "off")
+     pane.cmd("select-pane", "-T", "titled")
+     pane.refresh()
+     assert pane.pane_title == "titled"
+@@ -354,6 +356,7 @@
+     pane = window.active_pane
+     assert pane is not None
+ 
++    pane.set_option("allow-set-title", "off")
+     pane.set_title("titled")
+     pane.set_title("")
+     pane.refresh()
