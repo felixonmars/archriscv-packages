@@ -1,35 +1,31 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -41,6 +41,7 @@
- _srcenv() {
+@@ -43,4 +43,5 @@
  	cd "$pkgname"
  	export CARGO_HOME="$srcdir"
 +	export MAKE="$srcdir/make-riscv64"
  	export CARGO_PROFILE_RELEASE_DEBUG=2
  	export CARGO_PROFILE_RELEASE_STRIP=false
- 	export CARGO_PROFILE_RELEASE_LTO=thin
-@@ -48,19 +49,28 @@
- 	export CARGO_PROFILE_RELEASE_OPT_LEVEL=3
+@@ -50,4 +51,8 @@
  	CFLAGS+=' -fno-lto'
  	CXXFLAGS+=' -fno-lto'
 +	# Do not override SpiderMonkey's -fno-exceptions.
 +	CXXFLAGS="${CXXFLAGS//-fexceptions/}"
 +	# xsum disables -Wformat, making -Werror=format-security fail with GCC.
 +	CXXFLAGS+=' -Wno-error=format-security'
- 	RUSTFLAGS+=" --remap-path-prefix $PWD=/"
- }
+ 	export LIBSQLITE3_SYS_USE_PKG_CONFIG=1
+ 	export JEMALLOC_OVERRIDE=/usr/lib/libjemalloc.so
+@@ -58,5 +63,9 @@
  
  prepare() {
 +	install -Dm755 "$startdir/make-riscv64" "$srcdir/make-riscv64"
  	_srcenv
- 	echo 'export PATH=$PATH:/opt/servo' > "$pkgname.sh"
- 	echo 'setenv PATH ${PATH}:/opt/servo' > "$pkgname.csh"
 +	sed -i '/^pyrefly /d' python/requirements.txt
 +	# The locked cryptography and pyOpenSSL versions do not support OpenSSL 4.
 +	uv lock --upgrade-package cryptography --upgrade-package pyopenssl
  	cargo fetch --locked --target host-tuple
  }
- 
+@@ -64,5 +73,6 @@
  build() {
  	_srcenv
 -	./mach build --release
@@ -37,4 +33,3 @@
 +	uv run --no-sync python mach build --release
  }
  
- package() {
