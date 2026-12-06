@@ -11,10 +11,22 @@
  
  prepare() {
    cd "${srcdir}/${pkgname}"
-@@ -48,6 +48,10 @@ prepare() {
+@@ -48,6 +48,22 @@ prepare() {
    done
  
    mkdir -p build
++
++  # The pinned pnpm release has no riscv64 native binary.
++  # Keep the UI's non-default .npmrc settings in the workspace for pnpm 12.
++  cat >> ui/pnpm-workspace.yaml <<'EOF'
++
++pmOnFail: ignore
++autoInstallPeers: false
++resolvePeersFromWorkspaceRoot: false
++publicHoistPattern: [ember-source]
++# Preserve pnpm 10's warning for blocked dependency scripts.
++strictDepBuilds: false
++EOF
 +
 +  # Replace only legacy Bolt, which lacks riscv64 support.
 +  go mod edit -replace=github.com/boltdb/bolt=go.etcd.io/bbolt@v1.3.6
