@@ -1,0 +1,23 @@
+--- PKGBUILD
++++ PKGBUILD
+@@ -49,7 +49,10 @@
+ 
+ build() {
+   pushd garage-webadmin
+-  npm install
++  # Use WASM bindings for Rolldown and Lightning CSS on riscv64.
++  npm ci --cpu=wasm32
++  bsdtar -xf "$srcdir/lightningcss-wasm-1.33.0.tgz" \
++    -C node_modules/lightningcss --strip-components=1
+   npm run build:integrated
+   export GARAGE_WEBADMIN_DIST=$(pwd)/dist
+   popd
+@@ -78,3 +81,8 @@
+   # binary
+   install -vDm755 -t "$pkgdir/usr/bin" "target/release/$pkgname"
+ }
++
++source+=('https://registry.npmjs.org/lightningcss-wasm/-/lightningcss-wasm-1.33.0.tgz')
++sha512sums+=('38b02da84c889c14955a33eb4e3a4bcdc6543141ced2afb63c50572abf3a9f164ebb43f7f208af8ff64cb51699d1ddfca4c4dbf70431f8bb5a2ed1dc96ffac10')
++b2sums+=('967225eeb9586da314d4d99e5da020c6e30ec6d9d996e21a7c4c8420d3532f4a537785482d078fb45e2b11cad1ec931c3da1387a1184f903179269fd77e04393')
++noextract+=(lightningcss-wasm-1.33.0.tgz)
