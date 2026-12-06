@@ -1,0 +1,14 @@
+--- a/rt/+linux/start+riscv64.s
++++ b/rt/+linux/start+riscv64.s
+@@ -1,6 +1,11 @@
+ .text
+ .global _start
+ _start:
++	# Initialize gp before the runtime accesses linker-relaxed globals.
++	.option push
++	.option norelax
++	lla gp, __global_pointer$
++	.option pop
+ 	mv a0, sp
+ 	andi sp, sp, -16
+ 	tail rt.start_ha
