@@ -1,53 +1,9 @@
---- a/crates/winc-app/src/app/snapshot/animation.rs
-+++ b/crates/winc-app/src/app/snapshot/animation.rs
-@@ -355,7 +355,12 @@
- 
-     // 视口滚到目标：光标回到屏幕上，从原来的位置开始滑动。
-     app.scroll.glide = None;
--    paint(&mut app);
-+    paint_once(&mut app);
-+    app.motion
-+        .caret_motion
-+        .as_mut()
-+        .unwrap()
-+        .freeze(Duration::ZERO);
-     assert!(app.animating(), "跳转后应播放动画");
- 
-     // 用滚轮把光标滚出视野：没有滚向光标的平滑滚动，动画状态清除。
---- a/crates/winc-app/src/app/snapshot/preview/navigation.rs
-+++ b/crates/winc-app/src/app/snapshot/preview/navigation.rs
-@@ -192,6 +192,10 @@
-         dragged.starts_with("ust 写的") && dragged.contains("混排"),
-         "{dragged}"
-     );
-+    // 拖动的按下在起点，再点一次即为双击：第二次按下紧接着第一次，与拖动用了多久无关。
-+    if let Some(last) = &mut app.pointer.last_click {
-+        last.at = std::time::Instant::now();
-+    }
-     super::click(&mut app, (x, y));
-     assert_eq!(app.markdown_selected_text().as_deref(), Some("Rust"));
- 
---- a/crates/winc-app/src/app/preview/markdown/tests.rs
-+++ b/crates/winc-app/src/app/preview/markdown/tests.rs
-@@ -13,10 +13,10 @@
-             })
-     }
- 
--    /// 测试用：等一个后台结果，最多等 10 秒。
-+    /// 测试用：等一个后台结果，最多等 60 秒。
-     fn wait(&self) -> Option<Done> {
-         self.receiver
--            .recv_timeout(std::time::Duration::from_secs(10))
-+            .recv_timeout(std::time::Duration::from_secs(60))
-             .ok()
-     }
- }
 --- a/crates/winc-app/src/app/preview/images/tests.rs
 +++ b/crates/winc-app/src/app/preview/images/tests.rs
 @@ -40,13 +40,13 @@
      /// 阻塞等待后台任务全部完成（仅用于测试）。
      ///
-     /// 先等待图片加载完成，再反复绘制一帧并等待该帧提交的 SVG 绘制完成，直到绘制不再提交新的
+     /// 先等待图片加载完成，再反复绘制一帧并等待该帧提交的图片绘制完成，直到绘制不再提交新的
 -    /// 任务（低分辨率位图和可见的部分分两次绘制）。每一步最长等待 10 秒。
 +    /// 任务（低分辨率位图和可见的部分分两次绘制）。每一步最长等待 60 秒。
      ///
@@ -60,29 +16,9 @@
          self.advance_images();
          while !self.preview.images.pending.is_empty() {
              match self.preview.images.receiver.recv_timeout(wait) {
---- a/crates/winc-app/src/app/lifecycle/wallpaper.rs
-+++ b/crates/winc-app/src/app/lifecycle/wallpaper.rs
-@@ -311,10 +311,13 @@
-     /// 测试中等后台生成完背景图。
-     #[cfg(test)]
-     pub(crate) fn wait_for_wallpaper(&mut self) {
--        let wait = std::time::Duration::from_secs(10);
--        if self.wallpaper.is_busy()
--            && let Ok(done) = self.wallpaper.receiver.recv_timeout(wait)
--        {
-+        let wait = std::time::Duration::from_secs(60);
-+        if self.wallpaper.is_busy() {
-+            let done = self
-+                .wallpaper
-+                .receiver
-+                .recv_timeout(wait)
-+                .expect("背景图一直没生成好");
-             self.wallpaper.arrived.push(done);
-         }
-     }
 --- a/crates/winc-app/src/app/snapshot/remote.rs
 +++ b/crates/winc-app/src/app/snapshot/remote.rs
-@@ -623,8 +623,9 @@
+@@ -548,8 +548,9 @@
  
      // 右上角正显示着别的提示：进度显示在该提示上方，两条同时显示；之后的进度原地更新。
      app.notify(crate::app::NoticeKind::Info, "别的提示");
@@ -94,7 +30,7 @@
      assert_eq!(
          app.notices.action().cloned(),
          Some(NoticeAction::CancelCopy)
-@@ -633,8 +634,7 @@
+@@ -558,8 +559,7 @@
          app.notices.text(),
          Some("正在复制「big.bin」… 3.0 MB / 3.0 MB")
      );
@@ -103,8 +39,8 @@
 +    app.copy_tick(next);
      assert_eq!(app.notices.cards().len(), 2);
      app.close_notice(app.notices.cards()[1].id);
-     shoot(&mut app, "copy-progress");
-@@ -642,7 +642,7 @@
+     shoot_if_asked(&mut app, "copy-progress");
+@@ -567,7 +567,7 @@
      // 「取消」：复制收到取消，提示收起，不再显示进度；复制结束时说明已取消。
      app.run_top_notice_action();
      assert!(copying.is_cancelled() && app.notices.is_empty());
@@ -113,17 +49,17 @@
      assert!(app.copy_finished(&copying));
      assert_eq!(app.status.message.as_deref(), Some("已取消复制"));
  
-@@ -650,7 +650,8 @@
+@@ -575,7 +575,8 @@
      let copying = Arc::new(winc_editor::Copying::default());
      app.panels.tree.copies.track(Arc::clone(&copying), false);
      app.clear_flash();
 -    app.copy_tick(now + Duration::from_secs(9));
-+    // Tracking sets a new deadline after the screenshot has been saved.
++    // Tracking sets a fresh deadline after the optional screenshot.
 +    app.copy_tick(Instant::now());
      assert_eq!(
          app.notices.action().cloned(),
          Some(NoticeAction::CancelCopy)
-@@ -662,7 +663,7 @@
+@@ -587,7 +588,7 @@
      let copying = Arc::new(winc_editor::Copying::default());
      winc_editor::copy_entry(&dir, &dir.join("big.bin"), &dir, &copying).unwrap();
      app.panels.tree.copies.track(Arc::clone(&copying), true);
@@ -132,24 +68,3 @@
      assert_eq!(
          app.notices.text(),
          Some("正在下载「big.bin」… 3.0 MB / 3.0 MB")
---- a/crates/winc-app/src/app/snapshot/settings.rs
-+++ b/crates/winc-app/src/app/snapshot/settings.rs
-@@ -105,7 +105,7 @@
- 
- #[test]
- fn scrolling_settings_reuses_the_window_below_and_looks_the_same() {
--    use std::time::{Duration, Instant};
-+    use std::time::Duration;
- 
-     let dir = sample_folder("settings-scroll-base");
-     let mut app = app_with(&dir.join("short.rs"), false);
-@@ -136,7 +136,8 @@
-         .clone();
- 
-     // 停止滚动后释放快照并重绘。
--    let now = Instant::now();
-+    // The prior draw can outlast the snapshot's idle window.
-+    let now = app.settings.scrolled_at.unwrap();
-     assert!(app.settings_scroll_tick(now).is_some());
-     assert!(app.settings.scroll_base.is_some());
-     assert_eq!(app.settings_scroll_tick(now + Duration::from_secs(1)), None);
