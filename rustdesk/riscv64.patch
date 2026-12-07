@@ -1,6 +1,6 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -77,4 +77,8 @@
+@@ -68,4 +68,8 @@
    cargo fetch --locked --target host-tuple
  
 +  # MozJPEG has no RISC-V SIMD backend and must build its scalar fallback.
@@ -9,8 +9,7 @@
 +
    # hwcodec expects upstream's own static FFmpeg build
    patch -Np1 -d "$CARGO_HOME"/git/checkouts/hwcodec-*/*/ \
-@@ -89,14 +93,63 @@
-   printf '%s\n' 'Name: libyuv' 'Description: libyuv' 'Version: 0' 'Libs: -lyuv' \
+@@ -81,10 +85,59 @@
      > "$srcdir/pkgconfig/libyuv.pc"
  
 -  fvm install $_flutter_ver
@@ -67,18 +66,14 @@
 +    --disable-analytics
  
    cd flutter
-   # upstream resolves its lockfile for a different Flutter version
-   cp "$srcdir/pubspec.lock" .
 -  flutter pub get --enforce-lockfile
 +  flutter --local-engine=linux_release_riscv64 \
 +    --local-engine-host=linux_release_riscv64 \
 +    --local-engine-src-path="$srcdir/flutter/engine/src" \
 +    pub get --enforce-lockfile
-   # the sub-windows need the same background; their plugin is in the pub cache
-   # https://github.com/rustdesk-org/rustdesk_desktop_multi_window/pull/41
-   patch -Np1 -d "$PUB_CACHE"/git/rustdesk_desktop_multi_window-*/ \
-@@ -124,19 +177,24 @@
+ }
  
+@@ -110,10 +163,15 @@
    cd flutter
    # prepare() ran pub get; an implicit rerun would not enforce the lockfile
 -  flutter build linux --release --no-pub
@@ -96,17 +91,14 @@
 +  [[ $(flutter/build/linux/riscv64/release/bundle/$pkgname --version) == "$pkgver" ]]
  }
  
- package() {
-   cd $pkgname
+@@ -122,5 +180,5 @@
  
    install -d "$pkgdir"/usr/{bin,lib}
 -  cp -a flutter/build/linux/x64/release/bundle "$pkgdir"/usr/lib/$pkgname
 +  cp -a flutter/build/linux/riscv64/release/bundle "$pkgdir"/usr/lib/$pkgname
    ln -s /usr/lib/$pkgname/$pkgname "$pkgdir"/usr/bin/$pkgname
    # the plugins carry a RUNPATH into the build directory
-   patchelf --set-rpath '$ORIGIN' "$pkgdir"/usr/lib/$pkgname/lib/lib*_plugin.so
-@@ -150,4 +208,20 @@
-     "$pkgdir"/usr/share/icons/hicolor/scalable/apps/$pkgname.svg
+@@ -136,3 +194,19 @@
  }
  
 +# use the matching RISC-V engine release for RustDesk's Flutter 3.44 source patches
