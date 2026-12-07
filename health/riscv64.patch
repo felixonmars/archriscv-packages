@@ -1,6 +1,6 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -40,6 +40,9 @@ b2sums=(
+@@ -44,6 +44,9 @@
  prepare() {
    cd Health
  
@@ -8,5 +8,17 @@
 +  cargo update -p ring
 +
    CARGO_HOME="$srcdir/build/cargo-home" \
-     cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+     cargo fetch --locked --target "$(rustc --print host-tuple)"
  
+@@ -76,9 +79,10 @@
+ }
+ 
+ check() {
++  # Cargo recompiles the GTK dependencies in the test profile.
+   dbus-run-session xvfb-run \
+     -s '-screen 0 1920x1080x24 -nolisten local' \
+-    meson test -C build --print-errorlogs --no-rebuild
++    meson test -C build --print-errorlogs --no-rebuild --timeout-multiplier 3
+ }
+ 
+ package() {
