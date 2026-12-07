@@ -1,11 +1,14 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -58,6 +58,26 @@
+@@ -59,6 +59,29 @@
    exporter/opentelemetry-exporter-otlp-proto-http
  )
  
 +prepare() {
 +  cd opentelemetry-python
++  # Synchronize shutdown with the start of gRPC retry backoff.
++  patch -p1 -i "$srcdir/grpc-shutdown-test.patch"
++
 +  # Allow slow gRPC calls while retaining the retry-delay lower bound.
 +  # https://github.com/open-telemetry/opentelemetry-python/pull/5666
 +  sed -i '/def test_retry_info_is_respected/,/metrics_data =/s/assertAlmostEqual(after - before, 1, delta=0\.5)/assertTrue(0.5 <= after - before <= 3)/' \
@@ -27,3 +30,10 @@
  build() {
    local component
    for component in "${_components[@]}"; do
+@@ -209,3 +232,6 @@
+   cd opentelemetry-python/exporter/opentelemetry-exporter-otlp-proto-http
+   python -m installer --destdir="$pkgdir" dist/*.whl
+ }
++
++source+=("grpc-shutdown-test.patch::https://github.com/open-telemetry/opentelemetry-python/commit/20a6b4313e194571af5bec8f6f9c6729a2d9fe68.patch?full_index=1")
++sha256sums+=('371743332e53850c2a98994ed3962d40fbf05e733abd6a115613f8c9a943cc98')
