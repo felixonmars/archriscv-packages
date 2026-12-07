@@ -1,6 +1,17 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -164,6 +164,7 @@ build() {
+@@ -146,6 +146,10 @@ prepare() {
+   sed -i 's|/usr/libexec/qemu-bridge-helper|/usr/lib/qemu/qemu-bridge-helper|g' \
+     src/qemu/qemu.conf.in \
+     src/qemu/test_libvirtd_qemu.aug.in
++
++  # Replaying QMP capability fixtures can exceed 30 seconds on riscv64.
++  sed -i "s/'qemucapabilitiestest', 'link_with':/'qemucapabilitiestest', 'timeout': 90, 'link_with':/" \
++    tests/meson.build
+ }
+ 
+ build() {
+@@ -164,6 +168,7 @@ build() {
      -Dselinux=disabled \
      -Dwireshark_dissector=disabled \
      -Ddriver_bhyve=disabled \
