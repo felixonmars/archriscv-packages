@@ -1,0 +1,200 @@
+--- a/tests/task_order_oracle.rs
++++ b/tests/task_order_oracle.rs
+@@ -60,7 +60,8 @@
+ //! The driver writes the graph as a `mise.toml` whose tasks append `S <task>`
+ //! and `E <task>` to one log, runs `mise run`, and reads the log: the order of
+ //! starts and ends, and the exit status. A task killed by the stop has a start
+-//! and no end.
++//! and no end if its shell reached the first `printf`. The run report records
++//! cancellations even when the shell was killed before writing that marker.
+ //!
+ //! Limits. The driver cannot see the moment mise notices a failure, so it
+ //! does not check that no unrelated task starts in the window right after it.
+@@ -116,10 +117,23 @@
+     End,
+ }
+ 
+-#[derive(Debug)]
++#[derive(Debug, Default)]
+ struct Observation {
+     events: Vec<(Mark, usize)>,
+     success: bool,
++    unlogged_cancellations: BTreeSet<usize>,
++}
++
++#[derive(serde::Deserialize)]
++struct RunReport {
++    tasks: Vec<TaskReport>,
++}
++
++#[derive(serde::Deserialize)]
++struct TaskReport {
++    name: String,
++    status: String,
++    exit_code: Option<i32>,
+ }
+ 
+ const LAW1: &str = "law 1: needed tasks run, and nothing else";
+@@ -307,6 +321,9 @@
+         .filter(|&t| h.tasks[t].fail)
+         .flat_map(|t| ends[t].iter().copied())
+         .min();
++    let unlogged_cancellation_end = |t| {
++        first_failure_end.filter(|_| stopping && obs.unlogged_cancellations.contains(&t))
++    };
+     for t in (0..n).filter(|&t| !m.reached_directly[t]) {
+         for &s in &starts[t] {
+             let owned = (0..n).any(|owner| {
+@@ -314,13 +331,14 @@
+                     .depends_post
+                     .iter()
+                     .any(|&p| p == t || depends_closure(h, p).contains(&t))
+-                    && starts[owner].iter().any(|&o| {
+-                        o < s
+-                            && match ends[owner].iter().find(|&&e| e > o) {
+-                                Some(&e) => e < s,
+-                                None => first_failure_end.is_some_and(|f| f < s),
+-                            }
+-                    })
++                    && (unlogged_cancellation_end(owner).is_some_and(|f| f < s)
++                        || starts[owner].iter().any(|&o| {
++                            o < s
++                                && match ends[owner].iter().find(|&&e| e > o) {
++                                    Some(&e) => e < s,
++                                    None => first_failure_end.is_some_and(|f| f < s),
++                                }
++                        }))
+             });
+             if !owned {
+                 return fail(
+@@ -337,9 +355,13 @@
+     // Laws 4 and 5: the cleanup owed to every run that started.
+     let law = if stopping { LAW5 } else { LAW4 };
+     for owner in 0..n {
+-        for &s in &starts[owner] {
+-            // A killed run has no end: its cleanup is owed after its start.
+-            let ended = ends[owner].iter().copied().find(|&e| e > s).unwrap_or(s);
++        // A killed run with no end marker still owes cleanup. For a run
++        // without either marker, the first failure is the earliest boundary
++        // visible in the event log.
++        let observed_ends = starts[owner]
++            .iter()
++            .map(|&s| ends[owner].iter().copied().find(|&e| e > s).unwrap_or(s));
++        for ended in observed_ends.chain(unlogged_cancellation_end(owner)) {
+             for &p in &h.tasks[owner].depends_post {
+                 let mut owed: Vec<usize> = depends_closure(h, p).into_iter().collect();
+                 owed.push(p);
+@@ -466,6 +488,7 @@
+     let project = dir("project");
+     fs::write(project.join("mise.toml"), mise_toml(h)).unwrap();
+     let out = fs::File::create(root.path().join("output")).unwrap();
++    let report_path = root.path().join("report.json");
+ 
+     let mut child = Command::new(env!("CARGO_BIN_EXE_mise"))
+         .args(command_line(h))
+@@ -483,6 +506,7 @@
+         .env("MISE_CEILING_PATHS", root.path())
+         .env("MISE_TRUSTED_CONFIG_PATHS", root.path())
+         .env("MISE_YES", "1")
++        .env("MISE_TASK_REPORT_FILE", &report_path)
+         .stdin(Stdio::null())
+         .stdout(out.try_clone().unwrap())
+         .stderr(out)
+@@ -499,7 +523,7 @@
+         }
+         std::thread::sleep(Duration::from_millis(10));
+     };
+-    let events = fs::read_to_string(project.join(LOG))
++    let events: Vec<_> = fs::read_to_string(project.join(LOG))
+         .unwrap_or_default()
+         .lines()
+         .map(|line| {
+@@ -508,9 +532,33 @@
+             (mark, task[1..].parse().expect("task index"))
+         })
+         .collect();
++    let report: RunReport = serde_json::from_reader(fs::File::open(report_path).unwrap()).unwrap();
++    let mut reported_runs = vec![0; h.tasks.len()];
++    let mut unlogged_cancellations = BTreeSet::new();
++    for task in report.tasks {
++        let t: usize = task.name.strip_prefix('t').unwrap().parse().unwrap();
++        match (task.status.as_str(), task.exit_code) {
++            // These single-script tasks can be cancelled by the failure
++            // SIGTERM before their first printf. A signalled exit has no code.
++            ("cancelled", None) => {
++                unlogged_cancellations.insert(t);
++            }
++            ("passed" | "failed" | "cancelled", Some(_)) => {}
++            _ => continue,
++        }
++        reported_runs[t] += 1;
++    }
++    let mut logged_starts = vec![0; h.tasks.len()];
++    for &(mark, t) in &events {
++        if mark == Mark::Start {
++            logged_starts[t] += 1;
++        }
++    }
++    unlogged_cancellations.retain(|&t| reported_runs[t] > logged_starts[t]);
+     Observation {
+         events,
+         success: status.success(),
++        unlogged_cancellations,
+     }
+ }
+ 
+@@ -984,6 +1032,7 @@
+     let obs = Observation {
+         events: events(spec),
+         success,
++        ..Observation::default()
+     };
+     check(h, &obs)
+         .expect_err("the check accepted a wrong run")
+@@ -1002,7 +1051,8 @@
+             &chain,
+             &Observation {
+                 events: events("St0 Et0 St1 Et1"),
+-                success: true
++                success: true,
++                ..Observation::default()
+             }
+         )
+         .err()
+@@ -1052,7 +1102,8 @@
+             &post,
+             &Observation {
+                 events: events("St1 Et1 St0 Et0"),
+-                success: true
++                success: true,
++                ..Observation::default()
+             }
+         )
+         .is_ok()
+@@ -1088,3 +1139,26 @@
+     );
+     assert_eq!(rejected_by(&orphan, "St0 Et0 St1 Et1", false), LAW4); // cleanup ran, but its owner never started
+ }
++
++#[test]
++fn calibration_checks_cleanup_of_an_owner_killed_before_its_start_marker() {
++    let h = graph(
++        &[
++            (true, 0, NONE, NONE, NONE),
++            (false, 0, NONE, &[2], NONE),
++            (false, 0, NONE, NONE, NONE),
++        ],
++        &[0, 1],
++        false,
++    );
++    let mut obs = Observation {
++        events: events("St0 Et0 St2 Et2"),
++        success: false,
++        unlogged_cancellations: BTreeSet::from([1]),
++    };
++    assert!(check(&h, &obs).is_ok());
++    obs.events = events("St0 St2 Et2 Et0");
++    assert_eq!(check(&h, &obs).unwrap_err().law, LAW4);
++    obs.events = events("St0 Et0");
++    assert_eq!(check(&h, &obs).unwrap_err().law, LAW5);
++}
