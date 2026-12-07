@@ -1,0 +1,116 @@
+--- a/tests/create_service_test.cpp
++++ b/tests/create_service_test.cpp
+@@ -3,6 +3,7 @@
+ #include "fs/gio_interop.h"
+ #include "operations/create_service.h"
+ #include "test_check.h"
++#include "test_timestamps.h"
+ 
+ #include <algorithm>
+ #include <array>
+@@ -691,6 +692,7 @@
+       pump.create(service, "created");
+       const auto receipt = service.snapshot().receipt;
+       if (scenario == 0) {
++        luciole::test::waitForTimestampTick();
+         std::ofstream(created / "keep") << "new data";
+       } else if (scenario == 1) {
+         std::ofstream(created) << "edited data";
+@@ -744,6 +746,7 @@
+     TEST_CHECK(service.snapshot().status == S::Succeeded && contents(fixture.root / "output/created.txt") == data);
+     struct stat before{};
+     TEST_CHECK(::stat((fixture.root / "output/created.txt").c_str(), &before) == 0);
++    luciole::test::waitForTimestampTick();
+     std::ofstream(fixture.root / "output/created.txt") << std::string(data.size(), 'x');
+     const struct timespec times[] = {before.st_atim, before.st_mtim};
+     TEST_CHECK(::utimensat(AT_FDCWD, (fixture.root / "output/created.txt").c_str(), times, 0) == 0);
+--- a/tests/rename_service_test.cpp
++++ b/tests/rename_service_test.cpp
+@@ -3,6 +3,7 @@
+ #include "fs/filename.h"
+ #include "operations/rename_service.h"
+ #include "test_check.h"
++#include "test_timestamps.h"
+ 
+ #include <algorithm>
+ #include <chrono>
+@@ -278,6 +279,7 @@
+     pump.rename(service, "readable");
+     receipt = service.snapshot().receipt;
+     const auto time = fs::last_write_time(fixture.root / "readable");
++    luciole::test::waitForTimestampTick();
+     write(fixture.root / "readable", "changed");
+     fs::last_write_time(fixture.root / "readable", time);
+     TEST_CHECK(service.replay(receipt));
+--- /dev/null
++++ b/tests/test_timestamps.h
+@@ -0,0 +1,11 @@
++#pragma once
++
++#include <chrono>
++#include <thread>
++
++namespace luciole::test {
++  inline void waitForTimestampTick() {
++    // Older Linux kernels can give changes within a single tick the same inode timestamps.
++    std::this_thread::sleep_for(std::chrono::milliseconds(20));
++  }
++} // namespace luciole::test
+--- a/tests/transfer_service_test.cpp
++++ b/tests/transfer_service_test.cpp
+@@ -11,6 +11,7 @@
+ #include "operations/transfer_service.h"
+ #include "operations/transfer_staging.h"
+ #include "test_check.h"
++#include "test_timestamps.h"
+ 
+ #include <algorithm>
+ #include <chrono>
+@@ -1639,6 +1640,7 @@
+         const auto path = scenario == 0 ? f.destination("a") : f.destination("tree/sub/inside");
+         struct stat stamp{};
+         TEST_CHECK(::stat(path.c_str(), &stamp) == 0);
++        luciole::test::waitForTimestampTick();
+         write(path, scenario == 0 ? "B" : "modified");
+         const struct timespec times[]{stamp.st_atim, stamp.st_mtim};
+         TEST_CHECK(::utimensat(AT_FDCWD, path.c_str(), times, 0) == 0);
+@@ -2882,6 +2884,7 @@
+           struct stat original{};
+           TEST_CHECK(::lstat((f.root / "alias").c_str(), &original) == 0);
+           if (change == 0) {
++            luciole::test::waitForTimestampTick();
+             write(f.root / "alias", "new");
+             const struct timespec times[]{original.st_atim, original.st_mtim};
+             TEST_CHECK(::utimensat(AT_FDCWD, (f.root / "alias").c_str(), times, 0) == 0);
+@@ -3251,6 +3254,7 @@
+         const auto tree = f.destination("tree");
+         if (change == 0) {
+           const auto stamp = luciole::transfer::info(AT_FDCWD, (tree / "sub/keep").native());
++          luciole::test::waitForTimestampTick();
+           write(tree / "sub/keep", "corrupted");
+           const struct timespec times[]{stamp.st_atim, stamp.st_mtim};
+           TEST_CHECK(::utimensat(AT_FDCWD, (tree / "sub/keep").c_str(), times, 0) == 0);
+@@ -3997,6 +4001,7 @@
+         TEST_CHECK(service.receipt());
+         const auto root = f.destination("tree");
+         if (change == 0) {
++          luciole::test::waitForTimestampTick();
+           write(root / "sub/keep", "user edit");
+         } else if (change == 1) {
+           write(root / "sub/extra", "user addition");
+@@ -4020,6 +4025,7 @@
+         } else {
+           reverseTransfer(pump, service, TransferAction::Move);
+           TEST_CHECK(service.receipt());
++          luciole::test::waitForTimestampTick();
+           write(f.source(change == 4 ? "one/tree/sub/keep" : "two/tree/sub/fresh/extra"), "source edit");
+         }
+         pump.replay(service, service.receipt());
+@@ -4194,6 +4200,7 @@
+       } else if (scenario == 1) {
+         struct stat stamp{};
+         TEST_CHECK(::stat(f.destination("b").c_str(), &stamp) == 0);
++        luciole::test::waitForTimestampTick();
+         write(f.destination("b"), "X");
+         const struct timespec times[]{stamp.st_atim, stamp.st_mtim};
+         TEST_CHECK(::utimensat(AT_FDCWD, f.destination("b").c_str(), times, 0) == 0);
