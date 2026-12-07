@@ -1,0 +1,12 @@
+--- a/tests/test_run_isolated_tests.py
++++ b/tests/test_run_isolated_tests.py
+@@ -40,7 +40,8 @@
+         "    os._exit(17)\n"
+     )
+ 
+-    result = run_runner(test_file, "--workers", "2")
++    # Concurrent pytest processes can take over 10 seconds on riscv64.
++    result = run_runner(test_file, "--workers", "2", timeout=150, test_timeout=30)
+ 
+     assert result.returncode == 1
+     assert f"PASS {test_file}::test_pass[1]" in result.stdout
