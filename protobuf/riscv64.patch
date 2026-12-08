@@ -1,28 +1,6 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -24,7 +24,6 @@
-   'zlib'
- )
- makedepends=(
--  'bazelisk'
-   'cmake'
-   'git'
-   'gtest'
-@@ -45,9 +44,12 @@
- source=(
-   git+https://github.com/protocolbuffers/protobuf.git#tag=v$pkgver
-   protobuf-fix-build-type-none.patch
-+  # Keep it here instead of bottom of the file because this file updates along with the package
-+  "$pkgbase-$pkgver-python.tar.gz::https://files.pythonhosted.org/packages/source/${pkgbase::1}/${pkgbase//-/_}/${pkgbase//-/_}-7.$pkgver.tar.gz"
- )
- sha512sums=('d319a7b67b4755976a972b98fc5b82cfa0c4fc9e71013a4cc7820f421d1e092efb6480aadf30ed078a19a876281c438217375dd0321cd9c5916b003921fd78d4'
--            '18bc71031bbcbc3810a9985fa670465040f06a6c104ab8079b56bdfc499bb6cec40805a0cefd455031142490a576dc60aa8000523877ac0353b93558e9beabbd')
-+            '18bc71031bbcbc3810a9985fa670465040f06a6c104ab8079b56bdfc499bb6cec40805a0cefd455031142490a576dc60aa8000523877ac0353b93558e9beabbd'
-+            '4971ab513ac375d378bb66ca8b5676a77b57a39a6e0f3c3ea0aa05feee96e8d04f62a793bcfd8aa05b2dd0ce5784088aa98763f34f7f13c802aaf1d9418191d4')
- 
- options=(!lto)
- 
-@@ -55,7 +57,6 @@
+@@ -55,7 +55,6 @@
  
  prepare() {
    cd "$pkgname"
@@ -30,7 +8,7 @@
  
    patch -p1 < ../protobuf-fix-build-type-none.patch # Fix cmake config compatibility mode
  }
-@@ -77,7 +78,7 @@
+@@ -77,7 +76,7 @@
    cmake "${cmake_options[@]}"
    cmake --build build --verbose
  
@@ -39,7 +17,7 @@
    local bazel_options=()
  
    # protobuf has both osx-aarch_64 and linux-aarch_64 platforms
-@@ -85,9 +86,9 @@
+@@ -85,9 +84,9 @@
    # for aarch64
    [[ $CARCH == "aarch64" ]] && bazel_options+=(--cpu=linux-aarch_64)
  
@@ -51,7 +29,7 @@
    local _gemdir="$(gem env gemdir)"
    local _gemver=4.$pkgver
    local _gemplatform=$(ruby -e "puts Gem::Platform.local")
-@@ -169,7 +170,7 @@
+@@ -169,7 +168,7 @@
      'python'
    )
  
@@ -60,3 +38,11 @@
    install -vDm 644 $pkgbase/LICENSE -t "$pkgdir/usr/share/licenses/$pkgname/"
  }
  
+@@ -187,3 +186,7 @@
+   install -vDm 644 $pkgbase/LICENSE -t "$pkgdir/usr/share/licenses/$pkgname/"
+   install -Dm 0644 $pkgbase/ruby/*.md -t "$pkgdir/usr/share/doc/${pkgname}"
+ }
++
++makedepends=(${makedepends[@]/bazelisk})
++source+=("$pkgbase-$pkgver-python.tar.gz::https://files.pythonhosted.org/packages/source/${pkgbase::1}/${pkgbase//-/_}/${pkgbase//-/_}-7.$pkgver.tar.gz")
++sha512sums+=('99673e61a1d2381a878730e4c54c3c982273b393fe9259f11e4537911b26a8affc8d16c0c7026cd5914aa8d23ca86904cb9fff54ecd2dd3f606c5d695c432263')
