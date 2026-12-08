@@ -1,15 +1,16 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -18,6 +18,8 @@
+@@ -25,7 +25,8 @@
  
- prepare() {
-   cd ${pkgname}
-+  GOFLAGS="-mod=readonly" go mod vendor -v
-+  patch -Np1 -i "$srcdir/ristretto-mmap.patch"
-   mkdir -p dist/
+   # download dependencies
+   export GOPATH="${srcdir}"
+-  go mod download -modcacherw
++  GOFLAGS="-mod=readonly" go mod vendor -v -modcacherw
++  patch -Np1 -d vendor/github.com/dgraph-io/ristretto/v2 -i "$srcdir/ristretto-mmap-registry.patch"
  }
  
-@@ -31,7 +33,7 @@
+ build() {
+@@ -38,7 +39,7 @@
    GOPATH="${srcdir}"
    go build \
      -buildmode=pie \
@@ -18,7 +19,7 @@
      -modcacherw \
      -pgo=default.pgo \
      -ldflags "-compressdwarf=false -linkmode external -extldflags \"${LDFLAGS}\" ${_BUILDINFO}" \
-@@ -41,7 +43,7 @@
+@@ -48,7 +49,7 @@
  
  check() {
    cd ${pkgname}
@@ -27,10 +28,10 @@
  }
  
  package() {
-@@ -52,3 +54,6 @@
+@@ -59,3 +60,6 @@
  }
  
  # vim:set ts=2 sw=2 et:
 +
-+source+=(ristretto-mmap.patch)
-+sha256sums+=('eab81fef8a28d1b0b83355d9970674bfdd5149b3e049f5f13ed8b143efff6fac')
++source+=("ristretto-mmap-registry.patch::https://github.com/dgraph-io/ristretto/commit/e72dda0bfe98d26f0b263c1aa39fe947cb94441c.patch?full_index=1")
++sha256sums+=('f7ed74fcde18266dc33c89e1092235862c0728b36cdb634220513cde9eeb7a9c')
