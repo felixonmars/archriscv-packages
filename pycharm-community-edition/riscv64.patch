@@ -1,18 +1,6 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -8,8 +8,10 @@
- pkgname=pycharm-community-edition
- pkgver=2026.3
- _build=263.7307.206
--_jrever=21
-+_jrever=25
- _jdkver=21
-+_skikover=0.150.1
-+_skiaver=m150-1f14f1166a
- pkgrel=1
- pkgdesc='Python IDE for Professional Developers'
- arch=(x86_64)
-@@ -45,26 +47,46 @@
+@@ -45,26 +45,53 @@
              '0dbec010e5c5412ba1f1fd8fc07fcfe373ad174cd54537d125643ef5ef51c8f7')
  
  prepare() {
@@ -28,13 +16,20 @@
 +  patch -d skiko -Np1 < skiko-riscv64.patch
 +  patch -d skia-${_skiaver} -Np1 < skia-riscv64.patch
 +
++  # JetBrains did not publish a Community installer for this build.
++  mkdir -p arch-pycharm
++  bsdtar -xf "${_archpkg}" -C arch-pycharm usr/share/pycharm usr/share/licenses/pycharm
++  mv arch-pycharm/usr/share/pycharm arch-pycharm/pycharm-oss
++  mv arch-pycharm/usr/share/licenses/pycharm arch-pycharm/pycharm-oss/license
++
 +  cd JetBrains-IDE-Multiarch
 +
 +  sed -i '/^natives\.linux\.riscv64\.url=/d' config/natives.properties
 +  sed -i "s/^pc.version=.*/pc.version=${pkgver}/" config/product.properties
++  printf '%s\n' 'pc.baseArch=x86_64' >> config/product.properties
 +  mkdir -p build/download/ide
-+  ln -sf "${srcdir}/pycharm-${pkgver}-aarch64.tar.gz" \
-+    "build/download/ide/pycharm-community-${pkgver}-aarch64.tar.gz"
++  tar -I 'gzip -1' -cf "build/download/ide/pycharm-community-${pkgver}-x86_64.tar.gz" \
++    -C "${srcdir}/arch-pycharm" pycharm-oss
  }
  
  build() {
@@ -67,44 +62,48 @@
 +  jar uf "${srcdir}/pycharm-oss/plugins/platform-compose-plugin/lib/modules/intellij.libraries.skiko.jar" org
 +
 +  cd "${srcdir}/pycharm-oss/plugins/platform-compose-plugin/lib/skiko-awt-runtime-all"
-+  rm libskiko-linux-arm64.so
++  rm libskiko-linux-x64.so
 +  bsdtar -xf "${srcdir}/skiko/skiko/build/libs/skiko-${_skikover}-linux-riscv64.jar" \
 +    libskiko-linux-riscv64.so
  }
  
  package() {
-@@ -74,7 +96,8 @@
+@@ -74,7 +101,8 @@
    sed -i 's/lcd/on/' bin/*.vmoptions
  
    install -dm 755 "${pkgdir}"/usr/share/{licenses,pycharm,icons/hicolor/{128x128,scalable}/apps}
 -  cp -dr --no-preserve='ownership' bin lib plugins jbr "${pkgdir}"/usr/share/pycharm/
-+  cp -dr --no-preserve='ownership' bin lib plugins modules "${pkgdir}"/usr/share/pycharm/
++  cp -dr --no-preserve='ownership' bin lib plugins "${pkgdir}"/usr/share/pycharm/
 +  ln -s /usr/lib/jvm/java-${_jrever}-openjdk "${pkgdir}"/usr/share/pycharm/jbr
    cp -dr --no-preserve='ownership' license "${pkgdir}"/usr/share/licenses/pycharm/
    ln -s /usr/share/pycharm/bin/pycharm.png "${pkgdir}"/usr/share/icons/hicolor/128x128/apps/
    ln -s /usr/share/pycharm/bin/pycharm.svg "${pkgdir}"/usr/share/icons/hicolor/scalable/apps/
-@@ -83,4 +106,24 @@
+@@ -83,4 +111,28 @@
    install -Dm 644 product-info.json -t "${pkgdir}"/usr/share/pycharm
  }
  
++_jrever=25
++_skikover=0.150.1
++_skiaver=m150-1f14f1166a
++_archpkg="${pkgname}-${pkgver}-1-x86_64.pkg.tar.zst"
 +depends+=(dbus gcc-libs "jre${_jrever}-openjdk" libgl libx11 libxrandr)
 +makedepends+=(cargo gcc gn ninja)
 +source=("git+https://github.com/Glavo/JetBrains-IDE-Multiarch.git#commit=b71ca08f1cca08f4250028d16606b5bcf388f19e"
 +        "${source[@]:2}")
 +sha256sums=('2a5a4dab8311e8feb9466c86c999bfe926beccd42664556eddd4f98267598a43'
 +            "${sha256sums[@]:2}")
-+source+=("https://github.com/JetBrains/intellij-community/releases/download/pycharm/${pkgver}/pycharm-${pkgver}-aarch64.tar.gz"
++source+=("https://archive.archlinux.org/packages/p/${pkgname}/${_archpkg}"
 +         "git+https://github.com/JetBrains/skiko.git#tag=v${_skikover}"
 +         "skia-${_skiaver}.tar.gz::https://github.com/JetBrains/skia/archive/refs/tags/${_skiaver}.tar.gz"
 +         multiarch-riscv64.patch
 +         skiko-riscv64.patch
 +         skia-riscv64.patch)
-+sha256sums+=('46b8518432b7633237e7f864c2a11ca9b05cb16b10638cb70129f5001274954f'
++sha256sums+=('07fe06830de9173e06a422e11c6b2abce98e75a0f46f6de26b22b2a639bd1503'
 +             'c2c14b83ecbcb908d99bbb1b8c8a5d11e982ca0409fd0f3fb45a803af605144c'
 +             'c471f677d7658254b77499eea3289e9a6ac29c40d51ba03cd81e9fb5ed35c3ce'
-+             'e983875e48f959db8e6ad0636328bb2e5b9cb7a1a84e1db5a30d1ed99f4db4a1'
++             '5d2ba1b31e7be7208f9c473c7115524232e4d0ada7cccbee750d3856a948c2fa'
 +             'feeda114b9df2e0bb27340560b9c1e2c7df88cd828642f825e07226e89798737'
 +             'c07edf65084d762c65efe5b4dfc0901e3b5090f0d598c5508827d558fa24f1a5')
-+noextract+=("pycharm-${pkgver}-aarch64.tar.gz")
++noextract+=("${_archpkg}")
 +
  # vim: ts=2 sw=2 et:
