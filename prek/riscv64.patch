@@ -1,6 +1,6 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -43,6 +43,8 @@
+@@ -44,6 +44,8 @@
  prepare() {
    cd ${pkgname}
  
@@ -9,21 +9,32 @@
    export RUSTUP_TOOLCHAIN=stable
    cargo fetch --locked --target host-tuple
  }
-@@ -63,7 +65,9 @@
+@@ -64,8 +66,9 @@
    # need base >= 4.19 (GHC >= 9.8) and a pre-populated Cabal package index.
    # Lua and Ruby snapshots hard-code 5.4 and 3.4, respectively.
    # Hiding system Node removes /usr/bin from PATH, also hiding Git on Arch.
+-  # The unavailable Ruby snapshot depends on the live rv-ruby release API.
 +  # Deno 1.46.3 has no upstream RISC-V binary for the checksum policy test.
    cargo nextest run --locked --workspace --no-fail-fast -- \
 +    --skip deno::checksum_policy \
      --skip check_signed_commit_hook_verifies_ssh_signatures \
      --skip coursier::additional_dependencies \
      --skip coursier::local_pre_commit_channel_is_ignored \
-@@ -103,3 +107,7 @@
+@@ -79,8 +82,7 @@
+     --skip haskell::remote_hook \
+     --skip lua::lua_environment \
+     --skip node::additional_dependencies_without_system_node \
+-    --skip ruby::language_version_default \
+-    --skip ruby::specific_ruby_unavailable
++    --skip ruby::language_version_default
+ }
+ 
+ package() {
+@@ -107,3 +109,7 @@
    # license
    install -Dm644 -t "${pkgdir}"/usr/share/licenses/${pkgname} LICENSE
  }
 +
-+checkdepends+=(bun deno go)
++checkdepends+=(bun deno)
 +source+=(riscv64-support.patch)
 +b2sums+=('9d8a08a4c002b16119888f4edec0905a2a404bd7e767316294ff60589e2fbf4b00bc70653f0bf6565748e7b58cef56171c27ebeb6ef1a0d09857915e50b8b274')
