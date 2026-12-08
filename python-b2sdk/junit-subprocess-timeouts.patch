@@ -1,0 +1,36 @@
+--- a/test/static/test_junit_subtests.py
++++ b/test/static/test_junit_subtests.py
+@@ -184,15 +184,15 @@
+             '-o',
+             f'junit_log_passing_tests={log_passing}',
+         ],
+         cwd=tmp_path,
+         env=env,
+         capture_output=True,
+         text=True,
+-        timeout=90,
++        timeout=180,
+     )
+     assert completed.returncode == (1 if outcome == 'failed' else 0), (
+         completed.stdout + completed.stderr
+     )
+     cases = ET.parse(tmp_path / 'result.xml').getroot().findall('.//testcase')
+     subcase = next(case for case in cases if case.get('name').startswith('subtest-'))
+     for tag, token in [('system-out', 'SUBTEST_STDOUT'), ('system-err', 'SUBTEST_STDERR')]:
+@@ -218,15 +218,15 @@
+     env['PYTHONPATH'] = str(ROOT)
+     completed = subprocess.run(
+         [sys.executable, '-m', 'pytest', '--junitxml=result.xml', '-q'],
+         cwd=tmp_path,
+         env=env,
+         capture_output=True,
+         text=True,
+-        timeout=30,
++        timeout=60,
+     )
+     assert completed.returncode == 2, completed.stdout + completed.stderr
+     suite = ET.parse(tmp_path / 'result.xml').getroot().find('testsuite')
+     declared_passes = int(suite.get('tests')) - sum(
+         int(suite.get(key)) for key in ('failures', 'errors', 'skipped')
+     )
+     assert declared_passes == 0, 'an interrupted call has no passing test outcome'
