@@ -1,9 +1,11 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -33,14 +33,37 @@
+@@ -33,14 +33,39 @@
  
  prepare() {
    cd $pkgname
++  # Vite 8.4.1 falls back to the JavaScript lexer when Wasm SIMD is unavailable.
++  patch -Np1 -i "$srcdir/vite-wasm-simd.patch"
 +  # The lockfile marks RISC-V optional dependencies with an unsupported CPU.
 +  sed -i '/linux-riscv64/s/"cpu": "none"/"cpu": "riscv64"/' desktop/bun.lock
    bun install --cwd desktop --frozen-lockfile
@@ -11,7 +13,7 @@
    CARGO_HOME="$srcdir/cargo-home" \
      cargo fetch --locked --target "$(rustc --print host-tuple)"
 +
-+  cd "$srcdir/rolldown-1.2.16"
++  cd "$srcdir/rolldown-1.3.4"
 +  CARGO_HOME="$srcdir/cargo-home" \
 +    cargo fetch --locked --target riscv64gc-unknown-linux-gnu
 +
@@ -23,7 +25,7 @@
  build() {
 -  cd $pkgname
 +  # Vite's Rolldown and Lightning CSS dependencies do not ship RISC-V bindings.
-+  cd rolldown-1.2.16
++  cd rolldown-1.3.4
 +  CARGO_HOME="$srcdir/cargo-home" \
 +    cargo build --frozen --release -p rolldown_binding --target riscv64gc-unknown-linux-gnu
 +  install -m755 target/riscv64gc-unknown-linux-gnu/release/librolldown_binding.so \
@@ -39,13 +41,15 @@
  
    bun run --cwd desktop build
  
-@@ -73,3 +96,9 @@
+@@ -73,3 +98,11 @@
      install -Dm644 "$mo" "$pkgdir/usr/share/locale/$lang/LC_MESSAGES/clamui.mo"
    done
  }
 +
 +makedepends+=(cmake)
-+source+=('rolldown-1.2.16.tar.gz::https://github.com/rolldown/rolldown/archive/refs/tags/v1.2.16.tar.gz'
-+         'lightningcss-1.33.0.tar.gz::https://github.com/parcel-bundler/lightningcss/archive/refs/tags/v1.33.0.tar.gz')
-+b2sums+=('24132c8bb449f8136bbcc9b95625a1802ed4b19200741986e06cf8a16201b4c1aef97c58e394fc1a59ad38450f338e7136c90fff81d447a39699868251b27c84'
-+         '67afeb5bd96b59cdf7702bf4198e00b48809028efbcd17b36e24df5e1717fd2a3804a476a4746b098fffbc13366a8e60097691a04278bc751b341f028c68f1b8')
++source+=('rolldown-1.3.4.tar.gz::https://github.com/rolldown/rolldown/archive/refs/tags/v1.3.4.tar.gz'
++         'lightningcss-1.33.0.tar.gz::https://github.com/parcel-bundler/lightningcss/archive/refs/tags/v1.33.0.tar.gz'
++         'vite-wasm-simd.patch')
++b2sums+=('5e4f78a41aa1c5afc0034cb437ca813d113e4e6938f63744944b126e8f5be4e8323006ee1a61220b5ce36f2365df73392c86428594325e6f0e057d39ea0be03c'
++         '67afeb5bd96b59cdf7702bf4198e00b48809028efbcd17b36e24df5e1717fd2a3804a476a4746b098fffbc13366a8e60097691a04278bc751b341f028c68f1b8'
++         '84563d0fb4677c02b5d01116ea878d401363b998e1116bc68659836a2d66f57cf5b46d2258f6c8c1d70711e5f086acdf3123f71bbc0c0e741258b1a1908016fb')
