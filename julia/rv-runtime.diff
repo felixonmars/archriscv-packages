@@ -540,12 +540,12 @@ https://archriscv.felixc.at/.status/logs/julia/julia-2%3A1.13.1-1.log
      end
 --- a/test/runtests.jl
 +++ b/test/runtests.jl
-@@ -26,7 +26,7 @@
-     global running_under_rr() = false
- end
- 
--const rmwait_timeout = running_under_rr() ? 300 : 30
-+const rmwait_timeout = (running_under_rr() || Sys.ARCH === :riscv64) ? 300 : 30
+@@ -29,7 +29,7 @@
+ # Distributed gives a removed worker 15 s to exit before it signals it, and SIGKILLs it
+ # after 36 s. Wait longer, so that a worker that is slow to exit gets killed instead of
+ # failing the whole test run.
+-const rmwait_timeout = running_under_rr() ? 300 : 60
++const rmwait_timeout = (running_under_rr() || Sys.ARCH === :riscv64) ? 300 : 60
  
  ENV["JULIA_TEST_BUILDROOT"] = buildroot
  if use_revise
@@ -636,8 +636,8 @@ https://archriscv.felixc.at/.status/logs/julia/julia-2%3A1.13.1-1.log
              schedule(t2)
              yield()
              @assert istaskstarted(t1) && !istaskdone(t2)
-@@ -1690,5 +1688,3 @@
-         rm(tmp_output_filename)
+@@ -1675,5 +1673,3 @@
+         Base.Experimental.task_metrics(false)
      end
  end
 -
