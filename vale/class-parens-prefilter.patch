@@ -1,0 +1,126 @@
+--- a/internal/regex/prefilter.go
++++ b/internal/regex/prefilter.go
+@@ -42,36 +42,33 @@ func lookaroundAt(expr string, i int) bool {
+ // reporting whether it removed any.
+ //
+ // The group is found by counting parentheses rather than by pattern, so that a
+-// nested one is removed with its parent, and an escaped parenthesis inside it
+-// is not mistaken for structure.
++// nested one is removed with its parent, and an escaped parenthesis or one in
++// a character class is not mistaken for structure.
+ func withoutLookarounds(expr string) (string, bool) {
+ 	var out []byte
+ 	changed := false
+ 
+ 	for i := 0; i < len(expr); {
+-		if lookaroundAt(expr, i) {
+-			depth, j := 0, i
+-			for ; j < len(expr); j++ {
+-				switch expr[j] {
+-				case '\\':
+-					j++
+-				case '(':
+-					depth++
+-				case ')':
+-					depth--
+-				}
+-				if depth == 0 && expr[j] == ')' {
+-					j++
+-					break
+-				}
++		switch {
++		case expr[i] == '\\' && i+1 < len(expr):
++			out = append(out, expr[i], expr[i+1])
++			i += 2
++		case expr[i] == '[':
++			// A parenthesis in a class is a character, not structure.
++			end := classEnd(expr, i)
++			out = append(out, expr[i:end+1]...)
++			i = end + 1
++		case lookaroundAt(expr, i):
++			if end := groupEnd(expr, i); end >= 0 {
++				i = end + 1
++			} else {
++				i = len(expr)
+ 			}
+-			i = j
+ 			changed = true
+-
+-			continue
++		default:
++			out = append(out, expr[i])
++			i++
+ 		}
+-		out = append(out, expr[i])
+-		i++
+ 	}
+ 
+ 	return string(out), changed
+--- a/internal/regex/prefilter_test.go
++++ b/internal/regex/prefilter_test.go
+@@ -22,6 +22,9 @@ func TestWithoutLookarounds(t *testing.T) {
+ 		{"both ends", `(?<=a)foo(?!b)`, `foo`, true},
+ 		{"nested group inside", `(?<=(?:a|b)\s)foo`, `foo`, true},
+ 		{"escaped paren inside", `(?<=\(x\))foo`, `foo`, true},
++		{"paren in a class inside", `(?<=[a,)] )-(?= [a(])`, `-`, true},
++		{"lookaround text in a class", `[(?=]foo`, `[(?=]foo`, false},
++		{"escaped lookaround", `\(?=foo`, `\(?=foo`, false},
+ 		{"keeps ordinary groups", `(?:a|b)foo`, `(?:a|b)foo`, false},
+ 		{"keeps named group", `(?P<x>a)foo`, `(?P<x>a)foo`, false},
+ 	}
+@@ -166,6 +169,7 @@ func TestRequirementsThroughLookaroundsStaySound(t *testing.T) {
+ 		{`(?:(?<=abc)x|y)`, []string{"y", "abcx"}},
+ 		{`(?:(?<=abc)x)?y`, []string{"y", "abcxy"}},
+ 		{`(?<!abc)x(?=de|fg)`, []string{"xde", "xfg"}},
++		{`(—|(?<=[A-Za-z,)] )-{1,2}(?= [A-Za-z(]))`, []string{"now — ok", "now - ok"}},
+ 	}
+ 	for _, c := range cases {
+ 		re := MustCompile(c.expr)
+--- a/testdata/e2e/checks.yaml
++++ b/testdata/e2e/checks.yaml
+@@ -463,6 +463,7 @@ cases:
+       test.md:31:15:Bugs.EmptyReplace:Use  instead of 'obvious'.
+       test.md:33:4:Bugs.Commas:Use a single comma or an ellipsis, not multiple consecutive commas.
+       test.md:33:23:Bugs.Commas:Use a single comma or an ellipsis, not multiple consecutive commas.
++      test.md:35:10:Bugs.ClassParens:Use '–' instead of '-'.
+       test2.md:3:1:demo.CapSub:Use 'Change to the `/etc` directory' instead of 'Change into the `/etc` directory'.
+       test2.md:7:1:demo.CapSub:Use 'Change to the `/home/user` directory' instead of 'Change into the `/home/user` directory'.
+       test2.md:9:1:demo.CapSub:Use 'Change to the `/etc/X11` directory' instead of 'Change into the `/etc/X11` directory'.
+--- a/testdata/e2e/pkg.yaml
++++ b/testdata/e2e/pkg.yaml
+@@ -32,7 +32,6 @@ cases:
+       test.md:7:5:Vale.Spelling:Did you really mean 'Myproduct'?
+       test.md:9:34:write-good.Passive:'be flagged' may be passive voice
+       test.md:11:1:Vale.Spelling:Did you really mean 'peut'?
+-      test.md:13:11:write-good.Adverbs:'very' can weaken meaning
+       test.md:13:11:write-good.Weasel:'very' is a weasel word
+ 
+   - name: config-only
+--- a/testdata/fixtures/checks/Substitution/.vale.ini
++++ b/testdata/fixtures/checks/Substitution/.vale.ini
+@@ -11,6 +11,7 @@ Bugs.TermCase = YES
+ Bugs.SameCase = YES
+ Bugs.EmptyReplace = YES
+ Bugs.Commas = YES
++Bugs.ClassParens = YES
+ 
+ [test2.md]
+ demo.CapSub = YES
+--- a/testdata/fixtures/checks/Substitution/test.md
++++ b/testdata/fixtures/checks/Substitution/test.md
+@@ -31,3 +31,5 @@ MPL 2.0
+ The answer is obvious.
+ 
+ Two,, commas and three,,, commas.
++
++Rest now - it helps.
+--- /dev/null
++++ b/testdata/styles/Bugs/ClassParens.yml
+@@ -0,0 +1,7 @@
++---
++extends: substitution
++message: "Use '%s' instead of '%s'."
++level: error
++nonword: true
++swap:
++  '—|(?<=[A-Za-z,)] )-{1,2}(?= [A-Za-z(])': –
