@@ -1,6 +1,27 @@
 --- a/src/forward.rs
 +++ b/src/forward.rs
-@@ -2113,7 +2113,7 @@
+@@ -1840,16 +1840,17 @@
+     async fn an_upstream_asked_second_gets_no_strike_when_the_first_answers() {
+         let query = make_query();
+         let (first, _rx) =
+-            slow_doh(to_wire(&make_response(&query)), Duration::from_millis(250)).await;
++            slow_doh(to_wire(&make_response(&query)), Duration::from_millis(1100)).await;
+         let pool = UpstreamPool::new(vec![first, dead_doh().await], vec![]);
+         let srtt = RwLock::new(SrttCache::new(true));
+ 
++        // Leave room for DoH startup before the first reply reaches the hedge.
+         forward_in_order(
+             &to_wire(&query),
+             &pool,
+             &srtt,
+-            Duration::from_secs(2),
+-            Duration::from_millis(200),
++            Duration::from_secs(3),
++            Duration::from_secs(1),
+             RETEST + 1,
+         )
+         .await
+@@ -2173,7 +2174,7 @@
              &to_wire(&query),
              &pool,
              &srtt,
@@ -9,7 +30,7 @@
              Duration::ZERO,
              RETEST,
          )
-@@ -2621,7 +2621,7 @@
+@@ -2737,7 +2738,7 @@
              &pool,
              &srtt,
              Duration::from_secs(2),
