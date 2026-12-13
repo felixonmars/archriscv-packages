@@ -1,0 +1,88 @@
+--- a/test/rist/test_send_receive.c
++++ b/test/rist/test_send_receive.c
+@@ -18,6 +18,7 @@
+ 
+ atomic_ulong failed;
+ atomic_ulong stop;
++atomic_ulong send_done;
+ atomic_ulong flow_attr_received;
+ int use_seq = 0;
+ int check_flow_attr = 0;
+@@ -85,6 +86,10 @@
+     if (check_flow_attr) {
+         rist_receiver_flow_attr_callback_set(ctx, flow_attr_callback, NULL);
+     }
++    if (rist_receiver_set_output_fifo_size(ctx, 4096) != 0) {
++        rist_log(logging_settings_receiver, RIST_LOG_ERROR, "Could not enlarge receiver output fifo\n");
++        return NULL;
++    }
+     if (rist_start(ctx) == -1) {
+ 		rist_log(logging_settings_receiver, RIST_LOG_ERROR, "Could not start rist sender\n");
+ 		return NULL;
+@@ -217,7 +222,7 @@
+     usleep(1500);
+ #endif
+ 
+-    atomic_store(&stop, 1);
++    atomic_store(&send_done, 1);
+     return 0;
+ }
+ 
+@@ -245,6 +250,7 @@
+ 
+     atomic_init(&failed, 0);
+     atomic_init(&stop, 0);
++    atomic_init(&send_done, 0);
+     atomic_init(&flow_attr_received, 0);
+ 
+ 
+@@ -288,15 +294,19 @@
+ 
+     struct rist_data_block *b = NULL;
+     char rcompare[1316];
+-    int receive_count = 1;
++    int receive_count = 0;
+     bool got_first = false;
++    int expected = 16000 * (1000 - losspercent) / 1000;
++    int min_receive = (expected < 12500) ? expected * 5 / 6 : 12500;
++    // Recovery can continue after the sender finishes; allow up to 10s to drain.
++    int empty_reads = 0;
+     while (receive_count < 16000) {
+         if (atomic_load(&stop))
+             break;
+         int queue_length = rist_receiver_data_read2(receiver_ctx, &b, 5);
+         if (queue_length > 0) {
++            empty_reads = 0;
+             if (!got_first) {
+-                receive_count = (int)b->seq;
+ 				got_first = true;
+ 				if (use_seq && (int)b->seq < USE_SEQ_START) {
+ 					fprintf(stderr, "USE_SEQ: first seq %"PRIu64" < expected start %d, "
+@@ -324,8 +334,8 @@
+                 // Otherwise our data would have been replaced with 0xff everywhere
+                 if ((npd == 0 || (npd == 1 && be16toh(hdr->flags1) != 0x1FFF)))
+                 {
+-                    // Check for string we wrote
+-                    sprintf(rcompare, "DEADBEAF TEST PACKET #%i-%i", receive_count, ts);
++                    // Loss injection leaves gaps, so validate against the received sequence.
++                    sprintf(rcompare, "DEADBEAF TEST PACKET #%"PRIu64"-%i", b->seq, ts);
+                     if (strcmp(rcompare, (char *)b->payload + offset + sizeof(*hdr) + 1)) {
+                         fprintf(stderr, "Packet contents not as expected at index %i!\n", ts);
+                         fprintf(stderr, "Got : %s (%zu/%d)\n", (char*)b->payload, b->payload_len, b->virt_dst_port);
+@@ -338,10 +348,14 @@
+             }
+             receive_count++;
+             rist_receiver_data_block_free2((struct rist_data_block **const)&b);
++        } else if (atomic_load(&send_done)) {
++            empty_reads++;
++            if ((receive_count >= min_receive && empty_reads >= 20) ||
++                empty_reads >= 2000) {
++                break;
++            }
+         }
+     }
+-	int expected = 16000 * (1000 - losspercent) / 1000;
+-	int min_receive = (expected < 12500) ? expected * 5 / 6 : 12500;
+ 	if (!got_first || receive_count < min_receive) {
+ 		fprintf(stderr, "Received %d packets, minimum required %d\n",
+ 			receive_count, min_receive);
