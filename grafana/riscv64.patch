@@ -1,18 +1,38 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -38,6 +38,15 @@
+@@ -38,6 +38,14 @@
    sed -ri 's,^(\s*plugins\s*=).*,\1 /var/lib/grafana/plugins,' conf/defaults.ini
    sed -ri 's,^(\s*provisioning\s*=).*,\1 /var/lib/grafana/conf/provisioning,' conf/defaults.ini
    sed -ri 's,^(\s*logs\s*=).*,\1 /var/log/grafana,' conf/defaults.ini
 +
++  # Nx's WASI fallback does not provide the WorkspaceContext API.
++  cargo build --release --locked --manifest-path "${srcdir}/nx-24.1.0/packages/nx/Cargo.toml"
++
 +  # SWC has no riscv64 binary and its automatic WASM fallback is broken.
++  # pnpm 12 reads overrides from pnpm-workspace.yaml, which requires a lockfile refresh.
 +  # https://github.com/swc-project/swc/pull/12064
-+  node <<'EOF'
-+const fs = require('fs');
-+const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-+pkg.resolutions['@swc/core@npm:1.13.3'] = 'npm:@swc/wasm@1.13.3';
-+fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
-+EOF
++  sed -i '/^overrides:$/a\  "@swc/core@1.13.3": "npm:@swc/wasm@1.13.3"' pnpm-workspace.yaml
  }
-
+ 
  build() {
+@@ -65,7 +73,10 @@
+   echo 'building the frontend'
+   export NODE_OPTIONS="--max-old-space-size=16000" # Increase to 8 GB
+   export pnpm_config_pm_on_fail=ignore
+-  pnpm install --frozen-lockfile
++  pnpm install --no-frozen-lockfile
++  _nx_dir=$(dirname "$(node -p "require.resolve('nx/package.json')")")
++  cp "${srcdir}/nx-24.1.0/target/release/libnx.so" \
++    "${_nx_dir}/dist/src/native/nx.linux-riscv64-gnu.node"
+   NODE_ENV=production pnpm run build
+ }
+ 
+@@ -86,4 +97,8 @@
+   rm -r "$pkgdir/usr/share/grafana/public/test"
+ }
+ 
++makedepends+=(rust cmake)
++source+=(nx-24.1.0.tar.gz::https://github.com/nrwl/nx/archive/refs/tags/24.1.0.tar.gz)
++sha512sums+=('7033fd3b6661e5aa5083d757bfd7205291398cc94ecc77490e51f5d69944998698b993b46baa3d8297dae6d48e343206ba52df0440605e80bcf7c628cd7ef769')
++
+ # vim:set ts=2 sw=2 et:
