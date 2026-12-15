@@ -1,5 +1,5 @@
 Add support for riscv64-linux by Andreas Schwab.
-https://chromium-review.googlesource.com/c/chromium/src/+/4935120/15
+https://chromium-review.googlesource.com/c/chromium/src/+/4935120/17
 
 --- a/sandbox/features.gni
 +++ b/sandbox/features.gni
@@ -12,7 +12,7 @@ https://chromium-review.googlesource.com/c/chromium/src/+/4935120/15
 +                   current_cpu == "riscv64")
 --- a/sandbox/linux/BUILD.gn
 +++ b/sandbox/linux/BUILD.gn
-@@ -397,6 +397,7 @@
+@@ -398,6 +398,7 @@
      "system_headers/linux_time.h",
      "system_headers/mips64_linux_syscalls.h",
      "system_headers/mips_linux_syscalls.h",
@@ -155,7 +155,7 @@ https://chromium-review.googlesource.com/c/chromium/src/+/4935120/15
  }
 --- a/sandbox/linux/seccomp-bpf-helpers/baseline_policy_unittest.cc
 +++ b/sandbox/linux/seccomp-bpf-helpers/baseline_policy_unittest.cc
-@@ -281,7 +281,7 @@
+@@ -282,7 +282,7 @@
  }
  
  // Not all architectures can restrict the domain for socketpair().
@@ -164,7 +164,7 @@ https://chromium-review.googlesource.com/c/chromium/src/+/4935120/15
  BPF_DEATH_TEST_C(BaselinePolicy,
                   SocketpairWrongDomain,
                   DEATH_SEGV_MESSAGE(GetErrorMessageContentForTests()),
-@@ -290,7 +290,7 @@
+@@ -291,7 +291,7 @@
    std::ignore = socketpair(AF_INET, SOCK_STREAM, 0, sv);
    _exit(1);
  }
@@ -173,7 +173,7 @@ https://chromium-review.googlesource.com/c/chromium/src/+/4935120/15
  
  BPF_TEST_C(BaselinePolicy, EPERM_open, BaselinePolicy) {
    errno = 0;
-@@ -392,7 +392,7 @@
+@@ -393,7 +393,7 @@
  TEST_BASELINE_SIGSYS(__NR_syslog)
  TEST_BASELINE_SIGSYS(__NR_timer_create)
  
@@ -192,7 +192,7 @@ https://chromium-review.googlesource.com/c/chromium/src/+/4935120/15
      !defined(PTRACE_GET_THREAD_AREA)
  // Also include asm/ptrace-abi.h since ptrace.h in older libc (for instance
  // the one in Ubuntu 16.04 LTS) is missing PTRACE_GET_THREAD_AREA.
-@@ -494,8 +495,10 @@
+@@ -504,8 +505,10 @@
  #endif
    return Switch(request)
        .Cases({
@@ -204,7 +204,7 @@ https://chromium-review.googlesource.com/c/chromium/src/+/4935120/15
                   PTRACE_GETREGSET,
  #endif
  #if defined(__arm__)
-@@ -540,7 +543,7 @@
+@@ -550,7 +553,7 @@
        break;
  #endif
  #if defined(__i386__) || defined(__x86_64__) || defined(__arm__) || \
@@ -332,13 +332,13 @@ https://chromium-review.googlesource.com/c/chromium/src/+/4935120/15
 @@ -499,7 +499,7 @@
  bool SyscallSets::IsDeniedGetOrModifySocket(int sysno) {
    switch (sysno) {
- #if defined(__x86_64__) || defined(__arm__) || defined(__mips__) || \
--    defined(__aarch64__)
-+    defined(__aarch64__) || defined(__riscv)
+ #if defined(__i386__) || defined(__x86_64__) || defined(__arm__) || \
+-    defined(__mips__) || defined(__aarch64__)
++    defined(__mips__) || defined(__aarch64__) || defined(__riscv)
+ #if defined(__NR_accept)
      case __NR_accept:
-     case __NR_accept4:
-     case __NR_bind:
-@@ -554,7 +554,7 @@
+ #endif
+@@ -557,7 +557,7 @@
      case __NR_mincore:
      case __NR_mlockall:
  #if defined(__i386__) || defined(__x86_64__) || defined(__mips__) || \
@@ -347,7 +347,7 @@ https://chromium-review.googlesource.com/c/chromium/src/+/4935120/15
      case __NR_mmap:
  #endif
  #if defined(__i386__) || defined(__arm__) || \
-@@ -583,7 +583,7 @@
+@@ -586,7 +586,7 @@
  bool SyscallSets::IsMmap(int sysno) {
    switch (sysno) {
  #if defined(__i386__) || defined(__x86_64__) || defined(__mips__) || \
@@ -356,7 +356,7 @@ https://chromium-review.googlesource.com/c/chromium/src/+/4935120/15
      case __NR_mmap:
  #endif
  #if !defined(__LP64__)
-@@ -602,7 +602,7 @@
+@@ -605,7 +605,7 @@
      (defined(ARCH_CPU_MIPS_FAMILY) && defined(ARCH_CPU_32_BITS))
      case __NR__llseek:
  #endif
@@ -365,16 +365,16 @@ https://chromium-review.googlesource.com/c/chromium/src/+/4935120/15
      case __NR_poll:
  #endif
      case __NR_ppoll:
-@@ -623,7 +623,7 @@
+@@ -626,7 +626,7 @@
      case __NR_recv:
  #endif
- #if defined(__x86_64__) || defined(__arm__) || defined(__mips__) || \
--    defined(__aarch64__)
-+    defined(__aarch64__) || defined(__riscv)
+ #if defined(__i386__) || defined(__x86_64__) || defined(__arm__) || \
+-    defined(__mips__) || defined(__aarch64__)
++    defined(__mips__) || defined(__aarch64__) || defined(__riscv)
      case __NR_recvfrom:  // Could specify source.
      case __NR_recvmsg:   // Could specify source.
  #endif
-@@ -657,7 +657,7 @@
+@@ -660,7 +660,7 @@
      case __NR_send:
  #endif
  #if defined(__i386__) || defined(__x86_64__) || defined(__arm__) || \
@@ -383,7 +383,7 @@ https://chromium-review.googlesource.com/c/chromium/src/+/4935120/15
      case __NR_sendmsg:  // Could specify destination.
      case __NR_sendto:   // Could specify destination.
  #endif
-@@ -674,7 +674,7 @@
+@@ -677,7 +677,7 @@
      case __NR_send:
  #endif
  #if defined(__i386__) || defined(__x86_64__) || defined(__arm__) || \
@@ -392,7 +392,7 @@ https://chromium-review.googlesource.com/c/chromium/src/+/4935120/15
      case __NR_sendmsg:  // Could specify destination.
      case __NR_sendto:   // Could specify destination.
  #endif
-@@ -708,7 +708,7 @@
+@@ -711,7 +711,7 @@
  bool SyscallSets::IsAllowedBasicScheduler(int sysno) {
    switch (sysno) {
      case __NR_sched_yield:
@@ -401,7 +401,7 @@ https://chromium-review.googlesource.com/c/chromium/src/+/4935120/15
      case __NR_pause:
  #endif
      case __NR_nanosleep:
-@@ -792,7 +792,7 @@
+@@ -795,7 +795,7 @@
      case __NR_getcpu:
      case __NR_mbind:
  #if defined(__i386__) || defined(__x86_64__) || defined(__mips__) || \
@@ -410,7 +410,7 @@ https://chromium-review.googlesource.com/c/chromium/src/+/4935120/15
      case __NR_migrate_pages:
  #endif
      case __NR_move_pages:
-@@ -827,7 +827,7 @@
+@@ -830,7 +830,7 @@
    switch (sysno) {
      case __NR_acct:  // Privileged.
  #if defined(__i386__) || defined(__x86_64__) || defined(__mips__) || \
@@ -419,7 +419,7 @@ https://chromium-review.googlesource.com/c/chromium/src/+/4935120/15
      case __NR_getrlimit:
  #endif
  #if defined(__i386__) || defined(__arm__)
-@@ -862,7 +862,7 @@
+@@ -865,7 +865,7 @@
  
  bool SyscallSets::IsGlobalSystemStatus(int sysno) {
    switch (sysno) {
@@ -428,7 +428,7 @@ https://chromium-review.googlesource.com/c/chromium/src/+/4935120/15
      case __NR__sysctl:
      case __NR_sysfs:
  #endif
-@@ -880,7 +880,7 @@
+@@ -883,7 +883,7 @@
  
  bool SyscallSets::IsEventFd(int sysno) {
    switch (sysno) {
@@ -437,7 +437,7 @@ https://chromium-review.googlesource.com/c/chromium/src/+/4935120/15
      case __NR_eventfd:
  #endif
      case __NR_eventfd2:
-@@ -932,6 +932,7 @@
+@@ -935,6 +935,7 @@
  }
  
  #if defined(__x86_64__) || defined(__arm__) || defined(__aarch64__) || \
@@ -445,7 +445,7 @@ https://chromium-review.googlesource.com/c/chromium/src/+/4935120/15
      (defined(ARCH_CPU_MIPS_FAMILY) && defined(ARCH_CPU_64_BITS))
  bool SyscallSets::IsSystemVSemaphores(int sysno) {
    switch (sysno) {
-@@ -951,7 +952,7 @@
+@@ -954,7 +955,7 @@
  #endif
  
  #if defined(__i386__) || defined(__x86_64__) || defined(__arm__) || \
@@ -454,7 +454,7 @@ https://chromium-review.googlesource.com/c/chromium/src/+/4935120/15
      (defined(ARCH_CPU_MIPS_FAMILY) && defined(ARCH_CPU_64_BITS))
  // These give a lot of ambient authority and bypass the setuid sandbox.
  bool SyscallSets::IsSystemVSharedMemory(int sysno) {
-@@ -968,6 +969,7 @@
+@@ -971,6 +972,7 @@
  #endif
  
  #if defined(__x86_64__) || defined(__arm__) || defined(__aarch64__) || \
@@ -462,7 +462,7 @@ https://chromium-review.googlesource.com/c/chromium/src/+/4935120/15
      (defined(ARCH_CPU_MIPS_FAMILY) && defined(ARCH_CPU_64_BITS))
  bool SyscallSets::IsSystemVMessageQueue(int sysno) {
    switch (sysno) {
-@@ -999,6 +1001,7 @@
+@@ -1002,6 +1004,7 @@
  
  bool SyscallSets::IsAnySystemV(int sysno) {
  #if defined(__x86_64__) || defined(__arm__) || defined(__aarch64__) || \
@@ -470,7 +470,7 @@ https://chromium-review.googlesource.com/c/chromium/src/+/4935120/15
      (defined(ARCH_CPU_MIPS_FAMILY) && defined(ARCH_CPU_64_BITS))
    return IsSystemVMessageQueue(sysno) || IsSystemVSemaphores(sysno) ||
           IsSystemVSharedMemory(sysno);
-@@ -1036,7 +1039,7 @@
+@@ -1039,7 +1042,7 @@
  bool SyscallSets::IsInotify(int sysno) {
    switch (sysno) {
      case __NR_inotify_add_watch:
@@ -479,7 +479,7 @@ https://chromium-review.googlesource.com/c/chromium/src/+/4935120/15
      case __NR_inotify_init:
  #endif
      case __NR_inotify_init1:
-@@ -1171,7 +1174,7 @@
+@@ -1174,7 +1177,7 @@
  #if defined(__x86_64__)
      case __NR_tuxcall:
  #endif
@@ -488,7 +488,7 @@ https://chromium-review.googlesource.com/c/chromium/src/+/4935120/15
      case __NR_vserver:
  #endif
        return true;
-@@ -1230,6 +1233,18 @@
+@@ -1233,6 +1236,18 @@
  }
  #endif  // defined(__mips__)
  
@@ -512,38 +512,34 @@ https://chromium-review.googlesource.com/c/chromium/src/+/4935120/15
 @@ -52,7 +52,7 @@
  #endif
  
- #if defined(__x86_64__) || defined(__arm__) || defined(__mips__) || \
--    defined(__aarch64__)
-+    defined(__aarch64__) || defined(__riscv)
+ #if defined(__i386__) || defined(__x86_64__) || defined(__arm__) || \
+-    defined(__mips__) || defined(__aarch64__)
++    defined(__mips__) || defined(__aarch64__) || defined(__riscv)
    static bool IsNetworkSocketInformation(int sysno);
  #endif
  
-@@ -81,18 +81,21 @@
+@@ -81,17 +81,19 @@
    static bool IsAsyncIo(int sysno);
    static bool IsKeyManagement(int sysno);
  #if defined(__x86_64__) || defined(__arm__) || defined(__aarch64__) || \
--    (defined(ARCH_CPU_MIPS_FAMILY) && defined(ARCH_CPU_64_BITS))
-+    (defined(ARCH_CPU_MIPS_FAMILY) && defined(ARCH_CPU_64_BITS)) || \
-+    defined(__riscv)
++    defined(__riscv) ||                                                \
+     (defined(ARCH_CPU_MIPS_FAMILY) && defined(ARCH_CPU_64_BITS))
    static bool IsSystemVSemaphores(int sysno);
  #endif
  #if defined(__i386__) || defined(__x86_64__) || defined(__arm__) || \
-     defined(__aarch64__) ||                                         \
--    (defined(ARCH_CPU_MIPS_FAMILY) && defined(ARCH_CPU_64_BITS))
-+    (defined(ARCH_CPU_MIPS_FAMILY) && defined(ARCH_CPU_64_BITS)) || \
-+    defined(__riscv)
+-    defined(__aarch64__) ||                                         \
++    defined(__aarch64__) || defined(__riscv) ||                     \
+     (defined(ARCH_CPU_MIPS_FAMILY) && defined(ARCH_CPU_64_BITS))
    // These give a lot of ambient authority and bypass the setuid sandbox.
    static bool IsSystemVSharedMemory(int sysno);
  #endif
  
  #if defined(__x86_64__) || defined(__arm__) || defined(__aarch64__) || \
--    (defined(ARCH_CPU_MIPS_FAMILY) && defined(ARCH_CPU_64_BITS))
-+    (defined(ARCH_CPU_MIPS_FAMILY) && defined(ARCH_CPU_64_BITS)) || \
-+    defined(__riscv)
++    defined(__riscv) ||                                                \
+     (defined(ARCH_CPU_MIPS_FAMILY) && defined(ARCH_CPU_64_BITS))
    static bool IsSystemVMessageQueue(int sysno);
  #endif
- 
-@@ -119,6 +122,9 @@
+@@ -119,6 +121,9 @@
    static bool IsMipsPrivate(int sysno);
    static bool IsMipsMisc(int sysno);
  #endif  // defined(__mips__)
@@ -2126,7 +2122,7 @@ https://chromium-review.googlesource.com/c/chromium/src/+/4935120/15
  #endif
 --- a/sandbox/policy/linux/bpf_gpu_policy_linux.cc
 +++ b/sandbox/policy/linux/bpf_gpu_policy_linux.cc
-@@ -74,7 +74,7 @@
+@@ -76,7 +76,7 @@
      (defined(ARCH_CPU_MIPS_FAMILY) && defined(ARCH_CPU_32_BITS))
      case __NR_ftruncate64:
  #endif

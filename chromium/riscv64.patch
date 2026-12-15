@@ -1,51 +1,59 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -211,14 +211,17 @@
-   # runtime -- this allows signing into Chromium without baked-in values
-   patch -Np1 -i ../use-oauth2-client-switches-as-default.patch
+@@ -119,9 +119,6 @@
+         # https://github.com/ungoogled-software/ungoogled-chromium/pull/3966
+         chromium-157-typescript.patch
+ 
+-        # Allow libclang_rt.builtins from compiler-rt >= 16 to be used
+-        compiler-rt-adjust-paths.patch
+-
+         # Increase _FORTIFY_SOURCE level to match Arch's default flags
+         increase-fortify-level.patch
+ 
+@@ -149,7 +146,6 @@
+             'ebf74154266d0b6d6cc957c413f845052c5fcfce7745befb8821595cdf3f7d49'
+             '2ab9fbe653829ce692f83ee780aad07e8c83a6686e51ab9459ad736cfa2850ee'
+             '655a43eaff824ba27f359790c31c43abd9fc4234026b0d039b8f2633dcb057cb'
+-            'ec8e49b7114e2fa2d359155c9ef722ff1ba5fe2c518fa48e30863d71d3b82863'
+             'd634d2ce1fc63da7ac41f432b1e84c59b7cceabf19d510848a7cff40c8025342'
+             '9343afa1a4308a7cfb3317229f5aff7778688debcc03c4a74a85908aa1d0cc3a'
+             '1c1898f263eaacbc069a8e1a3e732852350350d1dad4cb1a6bba430e3b796cd0')
+@@ -224,6 +220,11 @@
+     third_party/blink/renderer/core/xml/parser/xml_document_parser.cc \
+     third_party/libxml/chromium/*.cc
  
 +  # RISC-V
 +  patch -Np0 -i ../swiftshader-use-llvm16.patch
 +  patch -Np1 -i ../riscv-sandbox.patch
 +  patch -Np0 -i ../Debian-fix-rust-linking.patch
-+  patch -Np1 -i ../chromium-158-riscv64-pdfium-store.patch
 +
-   # Upstream fixes
- 
-   # Fixes from Gentoo
-   patch -Np1 -i ../chromium-138-nodejs-version-check.patch
- 
--  # Allow libclang_rt.builtins from compiler-rt >= 16 to be used
--  patch -Np1 -i ../compiler-rt-adjust-paths.patch
--
-   # Increase _FORTIFY_SOURCE level to match Arch's default flags
-   patch -Np1 -i ../increase-fortify-level.patch
- 
-@@ -275,17 +277,21 @@
-   mkdir -p third_party/node/linux/node-linux-x64/bin \
-            third_party/jdk/current/bin \
-            third_party/rust-toolchain/bin \
--           third_party/dawn/tools/golang/linux-amd64/bin \
-+           third_party/gperf/cipd/bin \
-+           third_party/dawn/tools/golang/linux-riscv64/bin \
-            third_party/rust-toolchain/crubit/lib/third_party/
+   # apply all patches in the source array
+   local src
+   for src in "${source[@]}"; do
+@@ -231,6 +232,11 @@
+     src="${src##*/}"
+     src="${src%.zst}"
+     [[ $src = *.patch ]] || continue
++    case $src in
++      swiftshader-use-llvm16.patch|riscv-sandbox.patch|Debian-fix-rust-linking.patch)
++        continue
++        ;;
++    esac
+     echo "==> Applying patch $src..."
+     patch -Np1 -i "../$src"
+   done
+@@ -253,9 +259,9 @@
  
    ln -s /usr/bin/node third_party/node/linux/node-linux-x64/bin/
    ln -s /usr/bin/java third_party/jdk/current/bin/
-+  ln -s /usr/bin/go third_party/dawn/tools/golang/linux-riscv64/bin/
++  ln -s /usr/bin/go third_party/dawn/tools/golang/linux-${_goarch}/bin/
    if (( !_manual_clone )); then
      ln -s /usr/bin/rustc third_party/rust-toolchain/bin/
--    ln -s /usr/bin/go third_party/dawn/tools/golang/linux-amd64/bin/
+-    ln -s /usr/bin/go third_party/dawn/tools/golang/linux-${_goarch}/bin/
      ln -s "$srcdir/crubit" third_party/rust-toolchain/crubit/lib/third_party/crubit
    fi
  
-+  # Let V8 metagen fall back to system GN instead of the bundled x86_64 binary.
-+  rm -f buildtools/linux64/gn
-+
-   # remove x86_64 binary and use our own
-   rm -f third_party/gperf/cipd/bin/gperf
-   ln -s /usr/bin/gperf third_party/gperf/cipd/bin/
-@@ -458,7 +464,8 @@
+@@ -432,7 +438,8 @@
      _rustc_libs="$_rust_sysroot/lib/rustlib/$(rustc --print host-tuple)/lib"
      export CARGO_TARGET_DIR=target
      export RUSTC_BOOTSTRAP=1
@@ -55,20 +63,18 @@
      cargo build --frozen --release -p cc_bindings_from_rs --bin cc_bindings_from_rs
      install -Dm755 -t ../chromium-$pkgver/third_party/rust-toolchain/crubit/bin/ target/release/cc_bindings_from_rs
    )
-@@ -541,4 +548,18 @@
+@@ -522,4 +529,16 @@
    install -Dvm644 LICENSE "$pkgdir/usr/share/licenses/chromium/LICENSE"
  }
  
 +source+=(swiftshader-use-llvm16.patch
 +         riscv-sandbox.patch
 +         Debian-fix-rust-linking.patch
-+         chromium-158-riscv64-pdfium-store.patch
 +         DEPS-remove-native-binaries.diff)
 +sha256sums+=('2ea949ed1d20a1745ce72f760a7d9297dc0002a747c4bd53e243c4d58ba2c7ca'
-+             'c7b09bddcadbd341c47c4ec90176a1437efcb32f19e10f2ce7f490fe485e9e81'
++             '0da3532ba5883189b30832505daba17be7a69607082ec8e509b78e558580e337'
 +             '3bdbff7bf9e831ee5f6005fb5e9e6743fc1c8f8a2492f7e2fe692b64aa29ad50'
-+             '7ceeccdb3ada4a3fcca8dc5138ef1c6fc527d46a132ade66d013505b88052b55'
-+             'd96ac5d391dce6aed31824086ec41ac7012e69e19602ff9ad45e9e0f1e6a19cf')
++             '7147697c655827d9524b29eaf31320d1f960e8ce42d5d811e40e1e7209248d9b')
 +if (( _manual_clone )); then
 +  sha256sums[0]='8c813ca28588154d0121c97a47ec1ae756765e9d6b739be1cd67fe42ef14ed61'
 +fi
