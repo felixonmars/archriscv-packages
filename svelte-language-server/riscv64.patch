@@ -1,22 +1,16 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -26,6 +26,10 @@
- 
+@@ -27,4 +27,6 @@
  prepare() {
    cd $_name
 +  # The pinned pnpm release has no riscv64 native binary.
 +  sed -i '/^packages:/i pmOnFail: ignore' pnpm-workspace.yaml
-+  # Current pnpm requires explicit approval for dependency build scripts.
-+  printf '\nallowBuilds:\n  esbuild: true\n' >> pnpm-workspace.yaml
    pnpm install --frozen-lockfile
  }
- 
-@@ -38,7 +38,7 @@
- 
- check() {
-   cd $_name/packages/language-server
--  pnpm run test --timeout 60000
-+  pnpm run test --timeout 1000000
+@@ -48,5 +50,5 @@
+   )
+   local IFS='|'
+-  pnpm run test --no-experimental-strip-types --invert --grep "${_skip[*]}"
++  pnpm run test --timeout 1000000 --no-experimental-strip-types --invert --grep "${_skip[*]}"
  }
  
- package() {
