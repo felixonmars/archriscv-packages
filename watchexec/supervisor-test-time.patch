@@ -1,13 +1,13 @@
 --- a/crates/supervisor/Cargo.toml
 +++ b/crates/supervisor/Cargo.toml
-@@ -46,6 +46,7 @@
+@@ -51,6 +51,7 @@
  
  [dev-dependencies]
  boxcar = "0.2.9"
 +tokio = { version = "1.38.0", default-features = false, features = ["test-util"] }
  
  [target.'cfg(unix)'.dev-dependencies.nix]
- version = "0.31.1"
+ version = "0.32.0"
 --- a/crates/supervisor/src/job/test.rs
 +++ b/crates/supervisor/src/job/test.rs
 @@ -459,7 +459,7 @@
@@ -37,7 +37,25 @@
  async fn graceful_restart() {
  	let (job, task) = start_job(working_command());
  
-@@ -573,7 +573,7 @@
+@@ -577,7 +577,7 @@
+ /// must reach the command being restarted and leave the restart to finish, rather than queue
+ /// behind the restart and stop the command it starts next. `--timeout` relies on this.
+ #[cfg(unix)]
+-#[tokio::test]
++#[tokio::test(start_paused = true)]
+ async fn stop_running_during_restart_spares_the_next_command() {
+ 	use nix::sys::signal::Signal;
+ 
+@@ -621,7 +621,7 @@
+ /// the command being restarted rather than queue behind the restart and reach the next one as it
+ /// spawns, before it can handle the signal. Forwarded signals rely on this.
+ #[cfg(unix)]
+-#[tokio::test]
++#[tokio::test(start_paused = true)]
+ async fn signal_running_during_restart_reaches_the_restarted_command() {
+ 	use nix::sys::signal::Signal;
+ 
+@@ -654,7 +654,7 @@
  	task.abort();
  }
  
@@ -46,7 +64,7 @@
  async fn graceful_stop_beyond_grace() {
  	let (job, task) = start_job(ungraceful_command());
  
-@@ -613,7 +613,7 @@
+@@ -694,7 +694,7 @@
  	task.abort();
  }
  
@@ -55,7 +73,7 @@
  async fn graceful_restart_beyond_grace() {
  	let (job, task) = start_job(ungraceful_command());
  
-@@ -675,7 +675,7 @@
+@@ -756,7 +756,7 @@
  	task.abort();
  }
  
@@ -64,7 +82,7 @@
  async fn try_restart() {
  	let (job, task) = start_job(graceful_command());
  
-@@ -712,7 +712,7 @@
+@@ -793,7 +793,7 @@
  	task.abort();
  }
  
@@ -73,7 +91,7 @@
  async fn try_graceful_restart() {
  	let (job, task) = start_job(graceful_command());
  
-@@ -776,7 +776,7 @@
+@@ -857,7 +857,7 @@
  	task.abort();
  }
  
@@ -82,7 +100,7 @@
  async fn try_restart_beyond_grace() {
  	let (job, task) = start_job(ungraceful_command());
  
-@@ -827,7 +827,7 @@
+@@ -908,7 +908,7 @@
  	task.abort();
  }
  
