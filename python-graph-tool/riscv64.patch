@@ -1,0 +1,25 @@
+--- PKGBUILD
++++ PKGBUILD
+@@ -75,8 +75,11 @@
+   ./configure "${configure_options[@]}"
+   # prevent excessive overlinking due to libtool
+   sed -i -e 's/ -shared / -Wl,-O1,--as-needed\0/g' libtool
+-  # building graph-tool requires a lot of memory per thread, so do not use all available cores
+-  make -j$(( $(nproc) / 2 ))
++  # building graph-tool requires a lot of memory per thread, so cap concurrency
++  make -j8
++
++  # -march=x86-64-v3 is not applicable on riscv64
++  return
+ 
+   # build the -opt package
+   cd "$srcdir"/graph-tool-$pkgver-opt
+@@ -101,6 +104,8 @@
+   rm -frv "$pkgdir"/usr/share/doc/$pkgbase/doc/
+ }
+ 
++pkgname=(${pkgname[@]/python-graph-tool-opt})
++
+ package_python-graph-tool-opt() {
+   pkgdesc+=" (with AVX2 CPU optimizations)"
+   conflicts=(python-graph-tool)
