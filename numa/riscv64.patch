@@ -1,15 +1,18 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -33,6 +33,8 @@
+@@ -33,7 +33,10 @@
  
  check() {
    cd "${pkgname}-${pkgver}"
+-  cargo test --frozen -- \
 +  # Give the DoH forwarding tests enough time for stub startup and handshakes.
 +  patch -Np1 -i "$srcdir/numa-forward-test-timeout.patch"
-   cargo test --frozen -- \
++  # Concurrent DoH handshakes can exceed the forwarding tests' timing limits.
++  cargo test --frozen -- --test-threads=1 \
      --skip failover_skips_bad_srtt_primary_when_fallback_exists
    target/release/numa --help
-@@ -50,4 +52,8 @@
+ }
+@@ -50,4 +53,8 @@
    install -Dm 644 LICENSE -t "${pkgdir}/usr/share/licenses/${pkgname}"
  }
  
