@@ -14,16 +14,16 @@
      return CliResult(proc.returncode or 0, stdout.decode(), stderr.decode())
 --- a/python/tests/cli/test_snapshot.py
 +++ b/python/tests/cli/test_snapshot.py
-@@ -89,7 +89,7 @@
-     docket.heartbeat_interval = heartbeat
+@@ -19,7 +19,7 @@
  
-     # Use tasks.sleep for CLI tests since the subprocess needs importable tasks
--    execution = await docket.add(tasks.sleep)(5)
-+    execution = await docket.add(tasks.sleep)(180)
  
-     # This test cancels worker mid-execution, leaving incomplete tasks
-     key_leak_checker.add_exemption(f"{docket.name}:runs:{execution.key}")
-@@ -97,24 +97,39 @@
+ # The CLI subprocess can take several seconds to start in the build environment.
+-CLI_TASK_DURATION = 10
++CLI_TASK_DURATION = 180
+ 
+ 
+ async def _running_count_at_least(docket: Docket, expected: int) -> None:
+@@ -101,24 +101,39 @@
      async with Worker(docket, name="test-worker") as worker:
          worker_running = asyncio.create_task(worker.run_until_finished())
  
@@ -80,7 +80,7 @@
  
  
  async def test_snapshot_with_mixed_tasks(
-@@ -124,13 +139,14 @@
+@@ -128,10 +143,11 @@
      heartbeat = timedelta(milliseconds=20)
      docket.heartbeat_interval = heartbeat
  
@@ -93,12 +93,8 @@
 +    # Keep the importable sleep tasks running through the CLI timeout.
      executions: list[Execution] = []
      for _ in range(5):
--        executions.append(await docket.add(tasks.sleep)(4))
-+        executions.append(await docket.add(tasks.sleep)(180))
- 
-     # This test cancels worker mid-execution, leaving incomplete tasks
-     key_leak_checker.add_exemption(f"{docket.name}:runs:{execution1.key}")
-@@ -140,25 +156,42 @@
+         executions.append(await docket.add(tasks.sleep)(CLI_TASK_DURATION))
+@@ -144,25 +160,42 @@
      async with Worker(docket, name="test-worker", concurrency=2) as worker:
          worker_running = asyncio.create_task(worker.run_until_finished())
  
@@ -159,7 +155,7 @@
  
  
  @pytest.mark.parametrize(
-@@ -227,8 +260,8 @@
+@@ -231,8 +264,8 @@
      heartbeat = timedelta(milliseconds=20)
      docket.heartbeat_interval = heartbeat
  
@@ -170,7 +166,7 @@
      await docket.add(tasks.trace, when=future, key="trace-1")("hi!")
      await docket.add(tasks.trace, when=future, key="trace-2")("hello!")
  
-@@ -236,45 +269,61 @@
+@@ -240,7 +273,8 @@
      key_leak_checker.add_exemption(f"{docket.name}:runs:trace-1")
      key_leak_checker.add_exemption(f"{docket.name}:runs:trace-2")
  
@@ -178,10 +174,9 @@
 +    # Outlive the test timeout so the subprocess cannot observe these finish.
 +    sleep_keys = [f"sleep-{i}" for i in range(3)]
      for i in range(3):
--        await docket.add(tasks.sleep, key=f"sleep-{i}")(4)
-+        await docket.add(tasks.sleep, key=f"sleep-{i}")(180)
+         await docket.add(tasks.sleep, key=f"sleep-{i}")(CLI_TASK_DURATION)
          key_leak_checker.add_exemption(f"{docket.name}:runs:sleep-{i}")
- 
+@@ -248,37 +282,52 @@
      async with Worker(docket, name="test-worker", concurrency=2) as worker:
          worker_running = asyncio.create_task(worker.run_until_finished())
  
@@ -264,12 +259,12 @@
  
  
  async def test_snapshot_with_stats_shows_timestamp_columns(docket: Docket):
-@@ -315,8 +364,8 @@
+@@ -319,8 +368,8 @@
  
      # Add tasks that will be picked up immediately by worker
      # Use tasks.sleep for CLI tests since the subprocess needs importable tasks
--    await docket.add(tasks.sleep)(5)
--    await docket.add(tasks.sleep)(5)
+-    await docket.add(tasks.sleep)(CLI_TASK_DURATION)
+-    await docket.add(tasks.sleep)(CLI_TASK_DURATION)
 +    await docket.add(tasks.sleep)(15)
 +    await docket.add(tasks.sleep)(15)
  
@@ -367,18 +362,6 @@
      )
  
      await worker_task
---- a/python/tests/cli/test_worker.py
-+++ b/python/tests/cli/test_worker.py
-@@ -159,7 +159,8 @@
-     output: list[str] = []
- 
-     async def wait_for_log(message: str) -> None:
--        async with asyncio.timeout(8):
-+        # Both the initial worker and its replacement need a fresh interpreter.
-+        async with asyncio.timeout(45):
-             while True:
-                 line = await stdout.readline()
-                 assert line, "".join(output)
 --- a/python/tests/instrumentation/test_export.py
 +++ b/python/tests/instrumentation/test_export.py
 @@ -129,7 +129,9 @@
