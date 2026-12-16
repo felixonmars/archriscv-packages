@@ -1,16 +1,40 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -27,4 +27,6 @@
+@@ -27,8 +27,20 @@
  prepare() {
    cd $_name
 +  # The pinned pnpm release has no riscv64 native binary.
 +  sed -i '/^packages:/i pmOnFail: ignore' pnpm-workspace.yaml
    pnpm install --frozen-lockfile
++
++  # TypeScript's five-second mapper startup limit can surface as TS18069.
++  cd ../TypeScript-$_tscommit
++  patch -Np1 -i ../typescript-mapper-timeout.patch
++  GOPATH="$srcdir" GOWORK=off go -C tsc mod download -modcacherw
  }
-@@ -48,5 +50,5 @@
+ 
+ build() {
++  GOPATH="$srcdir" GOWORK=off CGO_ENABLED=0 go -C TypeScript-$_tscommit/tsc build \
++    -mod=readonly -modcacherw -trimpath -tags=noembed -o "$srcdir/tsc" ./cmd/tsc
++  install -m755 tsc \
++    $_name/node_modules/.pnpm/@typescript+typescript-linux-riscv64@7.1.1-rc/node_modules/@typescript/typescript-linux-riscv64/lib/tsc
++
+   cd $_name/packages/svelte2tsx
+   pnpm build
+@@ -48,5 +60,5 @@
    )
    local IFS='|'
 -  pnpm run test --no-experimental-strip-types --invert --grep "${_skip[*]}"
 +  pnpm run test --timeout 1000000 --no-experimental-strip-types --invert --grep "${_skip[*]}"
  }
  
+@@ -75,2 +87,9 @@
+   install -Dm644 -t "$pkgdir"/usr/share/doc/$pkgname README.md
+ }
++
++_tscommit=75280642094620aaa7fa01077be1f456d0178655
++makedepends+=(go)
++source+=("TypeScript-$_tscommit.tar.gz::https://github.com/microsoft/TypeScript/archive/$_tscommit.tar.gz"
++         'typescript-mapper-timeout.patch::https://github.com/microsoft/TypeScript/commit/dec83a6b90a1a52a6bf8d4d408cb059332cc201c.patch')
++b2sums+=('ba58902058c876022692eeb30d04589267a130a9cd7cd7f36decd0978c7838ea2a5c357b48e2aeb802fc26d6285505121b37fb5119cb749edb5dfb82f1d436b3'
++         '4fb1ce1b93e88a77847e44f94fcb033df117e33bda19ca68341fe93657b2d9c424c97e43c3598f75a9ca1fc2c5b2f47f175cce1744713c715704e98c63bbb2a7')
