@@ -1,0 +1,572 @@
+--- a/tests/auth-test.c
++++ b/tests/auth-test.c
+@@ -1764,23 +1764,24 @@
+ }
+ 
+ static const struct {
+-	const char *url;
++	const char *userinfo;
+ 	guint status;
+ } uri_tests[] = {
+-	{ "http://user1:realm1@127.0.0.1:47524/Digest/realm1/", SOUP_STATUS_OK },
+-	{ "http://user1:wrong@127.0.0.1:47524/Digest/realm1/", SOUP_STATUS_UNAUTHORIZED },
+-	{ "http://user1@127.0.0.1:47524/Digest/realm1/", SOUP_STATUS_UNAUTHORIZED },
+-	{ "http://user5:realm1@127.0.0.1:47524/Digest/realm1/", SOUP_STATUS_UNAUTHORIZED },
+-	{ "http://127.0.0.1:47524/Digest/realm1/", SOUP_STATUS_UNAUTHORIZED },
+-	{ "http://user4@127.0.0.1:47524/Digest/realm1/", SOUP_STATUS_OK },
+-	{ "http://user4:@127.0.0.1:47524/Digest/realm1/", SOUP_STATUS_OK },
+-	{ "http://user4:wrong@127.0.0.1:47524/Digest/realm1/", SOUP_STATUS_UNAUTHORIZED },
++	{ "user1:realm1@", SOUP_STATUS_OK },
++	{ "user1:wrong@", SOUP_STATUS_UNAUTHORIZED },
++	{ "user1@", SOUP_STATUS_UNAUTHORIZED },
++	{ "user5:realm1@", SOUP_STATUS_UNAUTHORIZED },
++	{ "", SOUP_STATUS_UNAUTHORIZED },
++	{ "user4@", SOUP_STATUS_OK },
++	{ "user4:@", SOUP_STATUS_OK },
++	{ "user4:wrong@", SOUP_STATUS_UNAUTHORIZED },
+ };
+ 
+ static void
+ do_auth_uri_test (void)
+ {
+ 	SoupSession *session;
++	char *url;
+ 	int i;
+ 
+ 	SOUP_TEST_SKIP_IF_NO_APACHE;
+@@ -1790,7 +1791,11 @@
+ 	for (i = 0; i < G_N_ELEMENTS (uri_tests); i++) {
+ 		SoupMessage *msg;
+ 
+-		msg = soup_message_new (SOUP_METHOD_GET, uri_tests[i].url);
++		url = g_strdup_printf ("http://%s127.0.0.1:%u/Digest/realm1/",
++		                       uri_tests[i].userinfo,
++		                       soup_test_apache_http_port);
++		msg = soup_message_new (SOUP_METHOD_GET, url);
++		g_free (url);
+ 		soup_message_add_flags (msg, SOUP_MESSAGE_DO_NOT_USE_AUTH_CACHE);
+ 		soup_test_session_send_message (session, msg);
+ 		soup_test_assert_message_status (msg, uri_tests[i].status);
+@@ -2003,7 +2008,7 @@
+ 	test_init (argc, argv, NULL);
+ 	apache_init ();
+ 
+-	base_uri = "http://127.0.0.1:47524/";
++	base_uri = soup_test_apache_http_base;
+ 
+ 	g_test_add_data_func ("/auth/main-tests", main_tests, do_batch_tests);
+ 	g_test_add_data_func ("/auth/relogin-tests", relogin_tests, do_batch_tests);
+--- a/tests/connection-test.c
++++ b/tests/connection-test.c
+@@ -670,10 +670,10 @@
+ 	soup_test_session_abort_unref (session);
+ }
+ 
+-#define HTTP_SERVER          "http://127.0.0.1:47524"
++#define HTTP_SERVER          soup_test_apache_http
+ #define HTTP_SERVER_BAD_PORT "http://127.0.0.1:1234"
+-#define HTTPS_SERVER         "https://127.0.0.1:47525"
+-#define HTTP_PROXY           "http://127.0.0.1:47526"
++#define HTTPS_SERVER         soup_test_apache_https
++#define HTTP_PROXY           soup_test_apache_proxy
+ 
+ static const char *state_names[] = {
+ 	"NEW", "CONNECTING", "IDLE", "IN_USE",
+@@ -997,7 +997,7 @@
+         g_assert_cmpstr (ip_address, ==, "127.0.0.1");
+         g_free (ip_address);
+         if (G_IS_PROXY_ADDRESS (remote_address)) {
+-                g_assert_cmpuint (g_inet_socket_address_get_port (G_INET_SOCKET_ADDRESS (remote_address)), ==, 47526);
++                g_assert_cmpuint (g_inet_socket_address_get_port (G_INET_SOCKET_ADDRESS (remote_address)), ==, soup_test_apache_http_proxy_port);
+                 g_assert_cmpuint (g_proxy_address_get_destination_port (G_PROXY_ADDRESS (remote_address)), ==, g_uri_get_port (soup_message_get_uri (msg)));
+                 g_assert_cmpstr (g_proxy_address_get_destination_hostname (G_PROXY_ADDRESS (remote_address)), ==, "127.0.0.1");
+         } else {
+@@ -1667,6 +1667,7 @@
+         SoupSession *session;
+         SoupMessage *msg;
+         GBytes *body;
++        char *url;
+         gboolean was_restarted = FALSE;
+         GError *error = NULL;
+ 
+@@ -1675,7 +1676,9 @@
+ 
+         session = soup_test_session_new (NULL);
+ 
+-        msg = soup_message_new ("GET", "https://127.0.0.1:47525/client-cert");
++        url = g_strconcat (HTTPS_SERVER, "/client-cert", NULL);
++        msg = soup_message_new ("GET", url);
++        g_free (url);
+         soup_message_set_force_http_version (msg, SOUP_HTTP_2_0);
+         g_signal_connect (msg, "restarted",
+                           G_CALLBACK (message_restarted), &was_restarted);
+--- a/tests/httpd.conf.in
++++ b/tests/httpd.conf.in
+@@ -1,7 +1,7 @@
+ # http.conf used for testing auth-test
+ 
+ ServerName 127.0.0.1
+-Listen 127.0.0.1:47524
++Listen 127.0.0.1:__SOUP_TEST_APACHE_HTTP_PORT__
+ 
+ DocumentRoot .
+ 
+@@ -34,16 +34,16 @@
+ DirectoryIndex index.txt
+ TypesConfig /dev/null
+ Redirect permanent /redirected /index.txt
+-Redirect permanent /Basic/realm1/redirected https://127.0.0.1:47525/index.txt
++Redirect permanent /Basic/realm1/redirected https://127.0.0.1:__SOUP_TEST_APACHE_HTTPS_PORT__/index.txt
+ 
+ # Prefer http1 for now because most of the tests expect http1 behavior.
+ Protocols http/1.1 h2
+ 
+ # Proxy #1: unauthenticated
+-Listen 127.0.0.1:47526
+-<VirtualHost 127.0.0.1:47526>
++Listen 127.0.0.1:__SOUP_TEST_APACHE_PROXY_PORT__
++<VirtualHost 127.0.0.1:__SOUP_TEST_APACHE_PROXY_PORT__>
+   ProxyRequests On
+-  AllowCONNECT 47525
++  AllowCONNECT __SOUP_TEST_APACHE_HTTPS_PORT__
+ 
+   # Deny proxying by default
+   <Proxy *>
+@@ -56,7 +56,7 @@
+   </Proxy>
+ 
+   # Allow CONNECT to local https port
+-  <Proxy 127.0.0.1:47525>
++  <Proxy 127.0.0.1:__SOUP_TEST_APACHE_HTTPS_PORT__>
+     Require all granted
+   </Proxy>
+ 
+@@ -67,10 +67,10 @@
+ </VirtualHost>
+ 
+ # Proxy #2: authenticated
+-Listen 127.0.0.1:47527
+-<VirtualHost 127.0.0.1:47527>
++Listen 127.0.0.1:__SOUP_TEST_APACHE_AUTH_PROXY_PORT__
++<VirtualHost 127.0.0.1:__SOUP_TEST_APACHE_AUTH_PROXY_PORT__>
+   ProxyRequests On
+-  AllowCONNECT 47525
++  AllowCONNECT __SOUP_TEST_APACHE_HTTPS_PORT__
+ 
+   # Deny proxying by default
+   <Proxy *>
+@@ -78,7 +78,7 @@
+   </Proxy>
+ 
+   # Allow local http connections with authentication
+-  <Proxy http://127.0.0.1:47524*>
++  <Proxy http://127.0.0.1:__SOUP_TEST_APACHE_HTTP_PORT__*>
+     AuthType Basic
+     AuthName realm1
+     AuthUserFile ./htpasswd
+@@ -86,7 +86,7 @@
+   </Proxy>
+ 
+   # Allow CONNECT to local https port with authentication
+-  <Proxy 127.0.0.1:47525>
++  <Proxy 127.0.0.1:__SOUP_TEST_APACHE_HTTPS_PORT__>
+     AuthType Basic
+     AuthName realm1
+     AuthUserFile ./htpasswd
+@@ -100,10 +100,10 @@
+ </VirtualHost>
+ 
+ # Proxy #3: unauthenticatable-to
+-Listen 127.0.0.1:47528
+-<VirtualHost 127.0.0.1:47528>
++Listen 127.0.0.1:__SOUP_TEST_APACHE_DENIED_PROXY_PORT__
++<VirtualHost 127.0.0.1:__SOUP_TEST_APACHE_DENIED_PROXY_PORT__>
+   ProxyRequests On
+-  AllowCONNECT 47525
++  AllowCONNECT __SOUP_TEST_APACHE_HTTPS_PORT__
+ 
+   # Deny proxying by default
+   <Proxy *>
+@@ -111,7 +111,7 @@
+   </Proxy>
+ 
+   # Allow local http connections with authentication
+-  <Proxy http://127.0.0.1:47524*>
++  <Proxy http://127.0.0.1:__SOUP_TEST_APACHE_HTTP_PORT__*>
+     AuthType Basic
+     AuthName realm1
+     AuthUserFile ./htpasswd
+@@ -119,7 +119,7 @@
+   </Proxy>
+ 
+   # Allow CONNECT to local https port with authentication
+-  <Proxy 127.0.0.1:47525>
++  <Proxy 127.0.0.1:__SOUP_TEST_APACHE_HTTPS_PORT__>
+     AuthType Basic
+     AuthName realm1
+     AuthUserFile ./htpasswd
+@@ -135,9 +135,9 @@
+ 
+ # SSL setup
+ <IfModule mod_ssl.c>
+-  Listen 127.0.0.1:47525
++  Listen 127.0.0.1:__SOUP_TEST_APACHE_HTTPS_PORT__
+ 
+-  <VirtualHost 127.0.0.1:47525>
++  <VirtualHost 127.0.0.1:__SOUP_TEST_APACHE_HTTPS_PORT__>
+     SSLEngine on
+ 
+     SSLCertificateFile ./test-cert.pem
+--- a/tests/multithread-test.c
++++ b/tests/multithread-test.c
+@@ -38,8 +38,8 @@
+         BasicTestFlags flags;
+ } Test;
+ 
+-#define HTTPS_SERVER "https://127.0.0.1:47525"
+-#define HTTP_PROXY   "http://127.0.0.1:47526"
++#define HTTPS_SERVER soup_test_apache_https
++#define HTTP_PROXY   soup_test_apache_proxy
+ 
+ static void
+ test_setup (Test *test, gconstpointer data)
+--- a/tests/proxy-test.c
++++ b/tests/proxy-test.c
+@@ -19,12 +19,12 @@
+ 	{ "GET -> 401 -> 200", "/Basic/realm1/", SOUP_STATUS_OK, NULL },
+ 	{ "GET -> 401 -> 401", "/Basic/realm2/", SOUP_STATUS_UNAUTHORIZED, NULL },
+ 	{ "GET -> 403", "http://no-such-hostname.xx/", SOUP_STATUS_FORBIDDEN, "577532" },
+-	{ "GET -> 200 (unproxied)", "http://localhost:47524/", SOUP_STATUS_OK, "700472" },
++	{ "GET -> 200 (unproxied)", soup_test_apache_local_http, SOUP_STATUS_OK, "700472" },
+ };
+ static const int ntests = sizeof (tests) / sizeof (tests[0]);
+ 
+-#define HTTP_SERVER    "http://127.0.0.1:47524"
+-#define HTTPS_SERVER   "https://127.0.0.1:47525"
++#define HTTP_SERVER    soup_test_apache_http
++#define HTTPS_SERVER   soup_test_apache_https
+ 
+ enum {
+ 	SIMPLE_PROXY,
+@@ -32,9 +32,9 @@
+ 	UNAUTH_PROXY
+ };
+ static const char *proxies[] = {
+-	"http://127.0.0.1:47526",
+-	"http://127.0.0.1:47527",
+-	"http://127.0.0.1:47528"
++	soup_test_apache_proxy,
++	soup_test_apache_auth_proxy,
++	soup_test_apache_denied_proxy
+ };
+ static const char *proxy_names[] = {
+ 	"simple proxy",
+--- a/tests/range-test.c
++++ b/tests/range-test.c
+@@ -883,7 +883,7 @@
+ 
+ 	session = soup_test_session_new (NULL);
+ 
+-	do_range_test (session, "http://127.0.0.1:47524/", TRUE, FALSE);
++	do_range_test (session, soup_test_apache_http_base, TRUE, FALSE);
+ 
+ 	soup_test_session_abort_unref (session);
+ }
+--- a/tests/test-utils.c
++++ b/tests/test-utils.c
+@@ -6,6 +6,8 @@
+ #include "soup-server-private.h"
+ 
+ #include <glib/gprintf.h>
++#include <glib/gstdio.h>
++#include <gio/gio.h>
+ #ifdef G_OS_UNIX
+ #include <gio/gunixsocketaddress.h>
+ #endif
+@@ -13,9 +15,165 @@
+ #include <locale.h>
+ #include <signal.h>
+ 
++char soup_test_apache_http[64] = "http://127.0.0.1:47524";
++char soup_test_apache_http_base[64] = "http://127.0.0.1:47524/";
++char soup_test_apache_https[64] = "https://127.0.0.1:47525";
++char soup_test_apache_proxy[64] = "http://127.0.0.1:47526";
++char soup_test_apache_auth_proxy[64] = "http://127.0.0.1:47527";
++char soup_test_apache_denied_proxy[64] = "http://127.0.0.1:47528";
++char soup_test_apache_local_http[64] = "http://localhost:47524/";
++guint soup_test_apache_http_port = 47524;
++guint soup_test_apache_http_proxy_port = 47526;
++
+ #ifdef HAVE_APACHE
+ static gboolean apache_running;
+ static char *server_root = NULL;
++static char *apache_config = NULL;
++static char *apache_runtime_dir = NULL;
++
++static gboolean
++bind_port (GSocket *socket,
++           guint    port)
++{
++	GSocketAddress *address;
++	GInetAddress *inet;
++	GError *error = NULL;
++	gboolean bound;
++
++	inet = g_inet_address_new_loopback (G_SOCKET_FAMILY_IPV4);
++	address = g_inet_socket_address_new (inet, port);
++	bound = g_socket_bind (socket, address, FALSE, &error);
++	g_clear_error (&error);
++	g_object_unref (address);
++	g_object_unref (inet);
++
++	return bound;
++}
++
++static GSocket *
++lock_apache_ports (void)
++{
++	GError *error = NULL;
++	GSocket *socket;
++	guint attempt;
++
++	/* Serialize Apache startup across builds sharing host loopback. */
++	for (attempt = 0; attempt < 200; attempt++) {
++		socket = g_socket_new (G_SOCKET_FAMILY_IPV4, G_SOCKET_TYPE_STREAM,
++		                       G_SOCKET_PROTOCOL_TCP, &error);
++		g_assert_no_error (error);
++		g_assert_nonnull (socket);
++
++		if (bind_port (socket, 19999))
++			return socket;
++
++		g_object_unref (socket);
++		g_usleep (10000);
++	}
++
++	return NULL;
++}
++
++static gboolean
++reserve_apache_ports (GSocket **sockets,
++                      guint    *ports)
++{
++	/* Avoid the fixed Apache ports when builds share the host loopback. */
++	guint attempt;
++
++	for (attempt = 0; attempt < 1000; attempt++) {
++		guint base = g_random_int_range (20000, 32000);
++		guint i;
++		gboolean reserved = TRUE;
++
++		for (i = 0; i < 5; i++) {
++			GError *error = NULL;
++
++			sockets[i] = g_socket_new (G_SOCKET_FAMILY_IPV4,
++			                           G_SOCKET_TYPE_STREAM,
++			                           G_SOCKET_PROTOCOL_TCP,
++			                           &error);
++			g_assert_no_error (error);
++			g_assert_nonnull (sockets[i]);
++
++			ports[i] = base + i;
++			if (!bind_port (sockets[i], ports[i])) {
++				reserved = FALSE;
++				break;
++			}
++		}
++
++		if (reserved)
++			return TRUE;
++
++		for (i = 0; i < 5; i++) {
++			if (sockets[i]) {
++				g_object_unref (sockets[i]);
++				sockets[i] = NULL;
++			}
++		}
++	}
++
++	return FALSE;
++}
++
++static void
++configure_apache_ports (const guint *ports)
++{
++	const char *tokens[] = {
++		"__SOUP_TEST_APACHE_HTTP_PORT__",
++		"__SOUP_TEST_APACHE_HTTPS_PORT__",
++		"__SOUP_TEST_APACHE_PROXY_PORT__",
++		"__SOUP_TEST_APACHE_AUTH_PROXY_PORT__",
++		"__SOUP_TEST_APACHE_DENIED_PROXY_PORT__",
++	};
++	char *config_path;
++	char *template_path;
++	char *contents;
++	gsize length;
++	GError *error = NULL;
++	GString *config;
++	guint i;
++
++	g_snprintf (soup_test_apache_http, sizeof soup_test_apache_http,
++	            "http://127.0.0.1:%u", ports[0]);
++	g_snprintf (soup_test_apache_http_base, sizeof soup_test_apache_http_base,
++	            "http://127.0.0.1:%u/", ports[0]);
++	g_snprintf (soup_test_apache_https, sizeof soup_test_apache_https,
++	            "https://127.0.0.1:%u", ports[1]);
++	g_snprintf (soup_test_apache_proxy, sizeof soup_test_apache_proxy,
++	            "http://127.0.0.1:%u", ports[2]);
++	g_snprintf (soup_test_apache_auth_proxy, sizeof soup_test_apache_auth_proxy,
++	            "http://127.0.0.1:%u", ports[3]);
++	g_snprintf (soup_test_apache_denied_proxy, sizeof soup_test_apache_denied_proxy,
++	            "http://127.0.0.1:%u", ports[4]);
++	g_snprintf (soup_test_apache_local_http, sizeof soup_test_apache_local_http,
++	            "http://localhost:%u/", ports[0]);
++	soup_test_apache_http_port = ports[0];
++	soup_test_apache_http_proxy_port = ports[2];
++
++	config_path = g_build_filename (server_root, apache_config, NULL);
++	template_path = g_build_filename (server_root, "httpd.conf", NULL);
++	g_assert_true (g_file_get_contents (template_path, &contents, &length, &error));
++	g_assert_no_error (error);
++
++	config = g_string_new_len (contents, length);
++	g_free (contents);
++
++	for (i = 0; i < G_N_ELEMENTS (tokens); i++) {
++		char port[16];
++
++		g_snprintf (port, sizeof port, "%u", ports[i]);
++		g_assert_cmpuint (g_string_replace (config, tokens[i], port, 0), >, 0);
++	}
++
++	g_assert_true (g_file_set_contents (config_path, config->str, config->len, &error));
++	g_assert_no_error (error);
++
++	g_string_free (config, TRUE);
++	g_free (template_path);
++	g_free (config_path);
++}
+ #endif
+ 
+ static SoupLogger *logger;
+@@ -174,23 +332,23 @@
+ 	GString *str;
+ 	guint i;
+ 
+-	if (server_root == NULL) {
++	if (server_root == NULL || apache_config == NULL || apache_runtime_dir == NULL) {
+ 		g_test_message ("Server root not initialized");
+ 		return FALSE;
+ 	}
+ 
+ 	cwd = g_get_current_dir ();
+ #ifdef HAVE_APACHE_2_4
+-	default_runtime_dir = g_strdup_printf ("DefaultRuntimeDir %s", cwd);
++	default_runtime_dir = g_strdup_printf ("DefaultRuntimeDir %s", apache_runtime_dir);
+ #endif
+-	pid_file = g_strdup_printf ("PidFile %s/httpd.pid", cwd);
++	pid_file = g_strdup_printf ("PidFile %s/httpd.pid", apache_runtime_dir);
+ 
+ 	argv = g_ptr_array_new ();
+ 	g_ptr_array_add (argv, APACHE_HTTPD);
+ 	g_ptr_array_add (argv, "-d");
+ 	g_ptr_array_add (argv, server_root);
+ 	g_ptr_array_add (argv, "-f");
+-	g_ptr_array_add (argv, "httpd.conf");
++	g_ptr_array_add (argv, apache_config);
+ 
+ #ifdef HAVE_APACHE_2_4
+ 	g_ptr_array_add (argv, "-c");
+@@ -234,17 +392,45 @@
+ void
+ apache_init (void)
+ {
++	GError *error = NULL;
++	GSocket *port_lock;
++	GSocket *sockets[5] = { NULL };
++	char *runtime_name;
++	guint ports[5];
++	guint i;
++
+ 	/* Set this environment variable if you are already running a
+ 	 * suitably-configured Apache server */
+ 	if (g_getenv ("SOUP_TESTS_ALREADY_RUNNING_APACHE"))
+ 		return;
+ 
+ 	server_root = soup_test_build_filename_abs (G_TEST_BUILT, "", NULL);
++	apache_runtime_dir = g_dir_make_tmp ("soup-httpd-XXXXXX", &error);
++	g_assert_no_error (error);
++	g_assert_nonnull (apache_runtime_dir);
++	runtime_name = g_path_get_basename (apache_runtime_dir);
++	apache_config = g_strdup_printf ("%s.conf", runtime_name);
++	g_free (runtime_name);
++
++	port_lock = lock_apache_ports ();
++	g_assert_true (reserve_apache_ports (sockets, ports));
++	configure_apache_ports (ports);
++	for (i = 0; i < G_N_ELEMENTS (sockets); i++)
++		g_object_unref (sockets[i]);
+ 
+ 	if (!apache_cmd ("start")) {
++		char *config_path = g_build_filename (server_root, apache_config, NULL);
++
+ 		g_printerr ("Could not start apache\n");
++		g_remove (config_path);
++		g_free (config_path);
++		g_rmdir (apache_runtime_dir);
++		if (port_lock)
++			g_object_unref (port_lock);
+ 		exit (1);
+ 	}
++	if (port_lock)
++		g_object_unref (port_lock);
+ 	apache_running = TRUE;
+ }
+ 
+@@ -253,8 +439,11 @@
+ {
+ 	pid_t pid;
+ 	char *contents;
++	char *pid_path;
++	char *config_path;
+ 
+-	if (g_file_get_contents ("httpd.pid", &contents, NULL, NULL)) {
++	pid_path = g_build_filename (apache_runtime_dir, "httpd.pid", NULL);
++	if (g_file_get_contents (pid_path, &contents, NULL, NULL)) {
+ 		pid = strtoul (contents, NULL, 10);
+ 		g_free (contents);
+ 	} else
+@@ -269,6 +458,15 @@
+ 			g_usleep (100);
+ 	}
+ 
++	g_remove (pid_path);
++	g_free (pid_path);
++	config_path = g_build_filename (server_root, apache_config, NULL);
++	g_remove (config_path);
++	g_free (config_path);
++	g_rmdir (apache_runtime_dir);
++
++	g_clear_pointer (&apache_config, g_free);
++	g_clear_pointer (&apache_runtime_dir, g_free);
+ 	g_clear_pointer (&server_root, g_free);
+ }
+ 
+--- a/tests/test-utils.h
++++ b/tests/test-utils.h
+@@ -15,6 +15,15 @@
+ extern int debug_level;
+ extern gboolean tls_available;
+ extern gboolean apache_available;
++extern char soup_test_apache_http[];
++extern char soup_test_apache_http_base[];
++extern char soup_test_apache_https[];
++extern char soup_test_apache_proxy[];
++extern char soup_test_apache_auth_proxy[];
++extern char soup_test_apache_denied_proxy[];
++extern char soup_test_apache_local_http[];
++extern guint soup_test_apache_http_port;
++extern guint soup_test_apache_http_proxy_port;
+ void debug_printf (int level, const char *format, ...) G_GNUC_PRINTF (2, 3);
+ 
+ #define SOUP_TEST_SKIP_IF_NO_TLS				\
