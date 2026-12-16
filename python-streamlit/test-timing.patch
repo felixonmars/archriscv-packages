@@ -100,12 +100,13 @@
                      {"session_id": handle}, run_timeout=_SHORT_TIMEOUT
 --- a/lib/tests/streamlit/runtime/runtime_test.py
 +++ b/lib/tests/streamlit/runtime/runtime_test.py
-@@ -59,11 +59,18 @@
+@@ -59,12 +59,19 @@
  from tests.streamlit.runtime.runtime_test_case import RuntimeTestCase
  
  if TYPE_CHECKING:
 -    from collections.abc import Iterator
 +    from collections.abc import Callable, Iterator
+     from pathlib import Path
  
      from streamlit.proto.ForwardMsg_pb2 import ForwardMsg
  
@@ -120,7 +121,7 @@
  class MockSessionClient(SessionClient):
      """A SessionClient that captures all its ForwardMsgs into a list."""
  
-@@ -564,7 +571,7 @@
+@@ -576,7 +583,7 @@
  
          # Send the client a message. All should be well.
          self.enqueue_forward_msg(session_id, create_dataframe_msg([1, 2, 3]))
@@ -129,7 +130,7 @@
  
          client.write_forward_msg.assert_called_once()
          assert self.runtime.is_active_session(session_id)
-@@ -573,7 +580,7 @@
+@@ -585,7 +592,7 @@
          raise_disconnected_error = MagicMock(side_effect=SessionClientDisconnectedError)
          client.write_forward_msg = raise_disconnected_error
          self.enqueue_forward_msg(session_id, create_dataframe_msg([1, 2, 3]))
@@ -138,7 +139,7 @@
  
          # Assert that our error was raised, and that our session was disconnected.
          raise_disconnected_error.assert_called_once()
-@@ -617,7 +624,7 @@
+@@ -629,7 +636,7 @@
              return_value=[stale_session_info],
          ):
              self.enqueue_forward_msg(session_id, create_dataframe_msg([1, 2, 3]))
@@ -147,7 +148,7 @@
  
          # The stale client raised, but the reconnected session stays active and
          # remains bound to the new client instead of being torn down.
-@@ -657,7 +664,7 @@
+@@ -669,7 +676,7 @@
          msg = create_dataframe_msg([1, 2, 3])
          msg.ClearField("hash")
          self.enqueue_forward_msg(session_id, msg)
@@ -156,7 +157,7 @@
  
          received = client.forward_msgs.pop()
          populate_hash_if_needed(msg)
-@@ -717,7 +724,7 @@
+@@ -729,7 +736,7 @@
              ScriptRunnerEvent.ENQUEUE_FORWARD_MSG,
              forward_msg=create_dataframe_msg([1, 2, 3]),
          )
@@ -167,7 +168,7 @@
          session._on_scriptrunner_event(runner, ScriptRunnerEvent.SHUTDOWN)
 --- a/lib/tests/streamlit/runtime/scriptrunner/script_runner_test.py
 +++ b/lib/tests/streamlit/runtime/scriptrunner/script_runner_test.py
-@@ -1507,7 +1507,10 @@
+@@ -1668,7 +1668,10 @@
          scriptrunner.request_rerun(RerunData())
          scriptrunner.start()
  
@@ -241,7 +242,7 @@
      for k, wid in k_wid_map.items():
 --- a/lib/tests/streamlit/testing/element_tree_test.py
 +++ b/lib/tests/streamlit/testing/element_tree_test.py
-@@ -342,7 +342,8 @@
+@@ -372,7 +372,8 @@
          st.help(cached_add)
          st.help("foo(bar)")
  
@@ -251,7 +252,7 @@
      assert not at.exception
  
      assert at.progress.len == 3
-@@ -592,7 +593,8 @@
+@@ -622,7 +623,8 @@
          st.help(gather)
          st.help(slash)
  
@@ -284,3 +285,52 @@
          run_gate.opened.set()
          snapshots.append(client.post(_PATH, json={"session_id": handle}))
  
+--- a/lib/tests/streamlit/web/meta_skill_discover_test.py
++++ b/lib/tests/streamlit/web/meta_skill_discover_test.py
+@@ -27,6 +27,7 @@
+ import os
+ import subprocess
+ import sys
++import tempfile
+ import time
+ import venv
+ from pathlib import Path
+@@ -141,21 +142,29 @@
+     *args: str, cwd: Path, env: dict[str, str] | None = None
+ ) -> subprocess.CompletedProcess[str]:
+     """Run discover.py like an agent would, without an activated environment."""
++    # Slow builders can exceed discover.py's short probe limits. Adjust a temporary
++    # copy so the shipped script keeps its official meta-skill digest.
++    source = _DISCOVER_PY.read_text(encoding="utf-8")
++    source = source.replace("_PROBE_TIMEOUT_S = 5", "_PROBE_TIMEOUT_S = 60")
++    source = source.replace("_TOTAL_TIMEOUT_S = 7", "_TOTAL_TIMEOUT_S = 90")
+     child_env = {
+         key: value
+         for key, value in os.environ.items()
+         if key not in {*_LOOKUP_ENV_VARS, "CLAUDE_PROJECT_DIR"}
+     }
+     child_env.update(env or {})
+-    return subprocess.run(
+-        [_LAUNCHER, str(_DISCOVER_PY), *args],
+-        cwd=cwd,
+-        env=child_env,
+-        capture_output=True,
+-        encoding="utf-8",
+-        timeout=120,
+-        check=False,
+-    )
++    with tempfile.TemporaryDirectory() as tmpdir:
++        discover_py = Path(tmpdir) / "discover.py"
++        discover_py.write_text(source, encoding="utf-8")
++        return subprocess.run(
++            [_LAUNCHER, str(discover_py), *args],
++            cwd=cwd,
++            env=child_env,
++            capture_output=True,
++            encoding="utf-8",
++            timeout=120,
++            check=False,
++        )
+ 
+ 
+ def test_script_parses_as_python_3_8() -> None:

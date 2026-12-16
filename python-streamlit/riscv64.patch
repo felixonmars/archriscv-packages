@@ -1,22 +1,22 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -82,2 +82,7 @@
+@@ -83,2 +83,7 @@
  prepare() {
 +  patch -d "$srcdir/$_name" -Np1 -i "$srcdir/test-timing.patch"
-+  cd "$srcdir"/rolldown-1.2.14
++  cd "$srcdir"/rolldown-1.4.0
 +  cargo fetch --locked --target riscv64gc-unknown-linux-gnu
 +  cd "$srcdir"
 +
    cd $_name
-@@ -89,2 +94,7 @@
+@@ -90,2 +95,7 @@
  build() {
-+  cd "$srcdir"/rolldown-1.2.14
++  cd "$srcdir"/rolldown-1.4.0
 +  CFLAGS="$CFLAGS -ffat-lto-objects" \
 +    cargo build --frozen --release -p rolldown_binding --target riscv64gc-unknown-linux-gnu
 +  cd "$srcdir"
 +
    # initialize corepack
-@@ -98,3 +108,14 @@
+@@ -99,3 +109,14 @@
    cd "$srcdir"/$_name/frontend
 -  yarn install --immutable
 +  sed -i \
@@ -29,22 +29,14 @@
 +    {app,lib}/vite.config.ts
 +  sed -i '/"resolutions": {/a\    "lightningcss": "npm:lightningcss-wasm@1.33.0",' package.json
 +  yarn remove @bufbuild/buf
-+  install -m755 "$srcdir"/rolldown-1.2.14/target/riscv64gc-unknown-linux-gnu/release/librolldown_binding.so \
++  install -m755 "$srcdir"/rolldown-1.4.0/target/riscv64gc-unknown-linux-gnu/release/librolldown_binding.so \
 +    node_modules/rolldown/dist/shared/rolldown-binding.linux-riscv64-gnu.node
  
-@@ -162,2 +183,7 @@
-   cd $_name/lib
-+  # Discovery probes need longer on slow builders. Only change the test source:
-+  # the wheel was already built with the upstream timeouts.
-+  sed -i -e 's/^_PROBE_TIMEOUT_S = 5$/_PROBE_TIMEOUT_S = 60/' \
-+         -e 's/^_TOTAL_TIMEOUT_S = 7$/_TOTAL_TIMEOUT_S = 90/' \
-+    streamlit/.agents/meta-skill/developing-with-streamlit/scripts/discover.py
-   python -m venv --system-site-packages test-env
-@@ -173 +199,7 @@
+@@ -179 +200,7 @@
  }
 +
 +makedepends+=(rust cmake)
-+source+=('rolldown-1.2.14.tar.gz::https://github.com/rolldown/rolldown/archive/refs/tags/v1.2.14.tar.gz'
++source+=('rolldown-1.4.0.tar.gz::https://github.com/rolldown/rolldown/archive/refs/tags/v1.4.0.tar.gz'
 +         'test-timing.patch')
-+b2sums+=('a8d421227c0bbc32cd52bba00e77be35142b0edcf8de42e46fe55dc1940d87bccfa35639d9753f0a09992375647e1a3fcd9d817786afc91f80ffe0ec0dcf2c93'
-+         '3fb0864d61d66f8a8d2ffe9071915ec59b5f6728929dd37b60c1d2dc9c0b9466c12385c616bf80815f7babd70933e681745faffd785da221ae21c4dba9820674')
++b2sums+=('2b7b84102c4f0c8eb91412735e97a5ada0356d02659865e1c2ca302139f64e71d80664d2c77d59e8faec7a109e0b409db719ea15cac137ebb016e8de898890b1'
++         '79f08fc8bffe55507c0f36d215897ed6b46e6d2900f0d27b53d52e3e3820270355ca337f083c0cc8c994e05b49b6f9ecf72f5c28ba7e1793cf4fd3b934bfeb42')
