@@ -1,13 +1,13 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -22,11 +22,30 @@
+@@ -22,17 +22,38 @@
  
  prepare() {
  	cd $pkgbase
-+	sed -i 's/testTimeout: .*,/testTimeout: 400_000,/' vitest.config.ts
-+	sed -i '/^packages:/i pmOnFail: ignore\nsupportedArchitectures:\n  os:\n    - current\n    - wasip1-threads\n  cpu:\n    - current\n    - wasm32\n' pnpm-workspace.yaml
-+	sed -i '$s/});/}, 1_200_000);/' packages/tsc/tests/{typecheck,unmapped-diagnostics}.spec.ts
- 	pnpm install --frozen-lockfile
+-	pnpm install --frozen-lockfile
++	sed -i '/^packages:/i supportedArchitectures:\n  os:\n    - current\n    - wasip1-threads\n  cpu:\n    - current\n    - wasm32\n' pnpm-workspace.yaml
++	# pnpm 12 rejects the TypeScript override and @pnpm/exe has no riscv64 binary.
++	corepack pnpm install --frozen-lockfile
 +
 +	cd ../typescript-native-bridge
 +	git config submodule.typescript-go.url "$srcdir/typescript-go"
@@ -18,6 +18,7 @@
  
  build() {
 -	cd $pkgbase
+-	COREPACK_ENABLE_STRICT=0 pnpm build
 +	cd typescript-native-bridge
 +	GOPATH="$srcdir" \
 +		GOFLAGS='-mod=readonly -modcacherw' \
@@ -29,15 +30,34 @@
 +
 +	cd ../$pkgbase
 +	install -Dm755 ../typescript-native-bridge/native/bridge.node node_modules/typescript/native/bridge.node
- 	COREPACK_ENABLE_STRICT=0 pnpm build
++	COREPACK_ENABLE_STRICT=0 corepack pnpm build
  }
  
-@@ -57,3 +76,8 @@
+ check() {
+ 	cd $pkgbase
+-	COREPACK_ENABLE_STRICT=0 pnpm test
++	# The grammar tests lose syntax scopes when sharing Node's process with the full suite.
++	sed -i 's@extensions/\*/tests/\*\*/\*@extensions/*/tests/**/!(grammar|vue-highlight)@' package.json
++	COREPACK_ENABLE_STRICT=0 corepack pnpm test
++	COREPACK_ENABLE_STRICT=0 corepack pnpm test:grammar
+ }
+ 
+ package() {
+@@ -45,7 +66,7 @@
+ 		"$pkgdir/usr/share/licenses/$pkgname" \
+ 		"$pkgdir/$mod_dir"
+ 
+-	pnpm --filter @vue/language-server --prod deploy --legacy "$pkgdir/$mod_dir"
++	corepack pnpm --filter @vue/language-server --prod deploy --legacy "$pkgdir/$mod_dir"
+ 	# fix broken symlink
+ 	ln -sfn $mod_dir "$pkgdir/$mod_dir/node_modules/.pnpm/node_modules/@vue/language-server"
+ 	# Remove $pkgdir prefixes from scripts in node_modules/.bin/
+@@ -57,3 +78,8 @@
  	ln -s $mod_dir/README.md "$pkgdir/usr/share/doc/$pkgname/"
  	ln -s $mod_dir/LICENSE "$pkgdir/usr/share/licenses/$pkgname/"
  }
 +
-+makedepends+=(go)
-+source+=('typescript-native-bridge::git+https://github.com/johnsoncodehk/typescript-native-bridge.git#commit=9281a12c7c4e42dc50c0c27a8dba4a0e93639ddc'
++makedepends=("${makedepends[@]/pnpm/corepack}" go)
++source+=('typescript-native-bridge::git+https://github.com/johnsoncodehk/typescript-native-bridge.git#commit=966316cc8da53c9e6b6b3b4b12a477e5c3791930'
 +         'typescript-go::git+https://github.com/microsoft/typescript-go.git#commit=2bd066d87f5bafd315be9f40889d0a60b9e58e0b')
 +b2sums+=('SKIP' 'SKIP')
