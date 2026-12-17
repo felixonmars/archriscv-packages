@@ -1,0 +1,35 @@
+--- PKGBUILD
++++ PKGBUILD
+@@ -19,6 +19,7 @@
+ case "$CARCH" in
+   x86_64)  _gobuild=amd64; _helperarch=x86_64 ;;
+   aarch64) _gobuild=arm64; _helperarch=arm64 ;;
++  riscv64) _gobuild=riscv64; _helperarch=riscv64 ;;
+ esac
+ noextract=("prebuilt-alpine-x86_64-${pkgver}.tar.xz"
+            "prebuilt-ubuntu-x86_64-${pkgver}.tar.xz"
+@@ -51,7 +52,8 @@
+   export GOFLAGS="-buildmode=pie -trimpath -ldflags=-linkmode=external -mod=readonly -modcacherw"
+ 
+   cd gitlab-runner
+-  make "out/binaries/gitlab-runner-linux-${_gobuild}"
++  # Go needs external linking for PIE on riscv64, but the Makefile disables cgo by default.
++  make CGO_ENABLED=1 "out/binaries/gitlab-runner-linux-${_gobuild}"
+ }
+ 
+ package() {
+@@ -66,8 +68,14 @@
+ 
+   # Move prebuilt Docker images to hard-coded canonical location
+   for image in prebuilt-{alpine,ubuntu}-${_helperarch}; do
++    # GitLab only releases Alpine helper archives for riscv64.
++    [[ $image == prebuilt-ubuntu-riscv64 ]] && continue
+     install -Dm644 "${srcdir}/${image}-${pkgver}.tar.xz" "${pkgdir}/usr/lib/gitlab-runner/helper-images/${image}.tar.xz"
+   done
+ 
+   install -Dm644 -t "${pkgdir}/usr/share/licenses/$pkgname/" LICENSE
+ }
++
++noextract+=("prebuilt-alpine-riscv64-${pkgver}.tar.xz")
++source_riscv64=("prebuilt-alpine-riscv64-${pkgver}.tar.xz::https://gitlab-runner-downloads.s3.amazonaws.com/v${pkgver}/helper-images/prebuilt-alpine-riscv64.tar.xz")
++sha512sums_riscv64=('38412e52fcda753d9d10b61caf61e0ff44bc9b4e871cde4a29b65f8e8a6e8de66aa50951f784df86d4f5c308a869a1e5488678e4d502236d8afd8abe9920a6d1')
