@@ -1,0 +1,31 @@
+--- PKGBUILD
++++ PKGBUILD
+@@ -283,6 +283,13 @@
+   CFLAGS=${CFLAGS/-g /-g1 }
+   CXXFLAGS=${CXXFLAGS/-g /-g1 }
+ 
++  if [[ $CARCH == riscv64 ]]; then
++    # Clang treats -fno-plt as unused on riscv64, so LLVM's -Werror probe
++    # rejects -fPIC and otherwise builds non-PIC archives for libLLVM.so.
++    CFLAGS=${CFLAGS//-fno-plt/}
++    CXXFLAGS=${CXXFLAGS//-fno-plt/}
++  fi
++
+   _build_stage1
+   local _stage1=$PWD/build-stage1/bin _profdata
+   if [[ $CARCH == x86_64 || $CARCH == aarch64 ]]; then
+@@ -342,6 +349,14 @@
+     -DLLVM_PARALLEL_LINK_JOBS=4
+   )
+ 
++  if [[ $CARCH == riscv64 ]]; then
++    # LLD rejects PC-relative relocations from ThinLTO/fat LTO objects.
++    cmake_args+=(
++      -DLLVM_ENABLE_LTO=OFF
++      -DLLVM_ENABLE_FATLTO=OFF
++    )
++  fi
++
+   cmake -S llvm -B build "${cmake_args[@]}"
+   local distribution_components=$(cd build && _get_distribution_components | paste -sd\;)
+   test -n "$distribution_components"
