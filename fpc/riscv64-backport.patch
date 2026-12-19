@@ -1,5 +1,5 @@
 Backport the RISC-V compiler and RTL at 90afbc81146d59c0cd85d73f7cb8e8091fdc4c8c
-onto FPC 3.2.2, after importing its RISC-V directories.
+onto FPC 3.2.4, after importing its RISC-V directories.
 
 Based on the upstream port merged in a34d4e715ce6bfda8a0c07be4fbfb53f1690808a.
 Also includes startup fixes cb2704dfb22c30aca8cd64b171d47e3a740f12bc and
@@ -16,35 +16,34 @@ Keep PComp in the common type declarations, as in
 compilers as in c496b609d18b20208fb0ca54f0b9137fe413f5db.
 The newer bootstrap rejects string aliases in the system unit; use explicit
 ShortString types in its declarations and implementations, preserving the
-3.2.2 H- semantics. Follow the string changes in d2d3fe6bc3 and bcaf82f5e7
+3.2.4 H- semantics. Follow the string changes in d2d3fe6bc3 and bcaf82f5e7
 without importing the newer RTL's AnsiString interfaces.
 
 Use the enum discriminator fix from 4426d0da7abffba27f125112a1484e3c9449761a.
 Adapt the RTL portion of 8e4e229a5fe9e8086d39bf36d23496794e29fe6f for the
 3.3.1 bootstrap's unsigned Val helpers, keeping the VER3_2 guards so the
-rebuilt 3.2.2 compiler retains its original helper signatures.
+rebuilt 3.2.4 compiler retains its original helper signatures.
 
 Backport the compiler source fixes from 89f9ebc7b7fed1af0347c9290bc8d657fab8ccb3
 for the bootstrap's rejection of raise in noreturn routines: remove the list
 error annotations and use upstream's nested raise helper in internalerror.
 
-Complete the side-effect checks from 4e5fb2c6a8345eaf9bcd42ce25788caa8365fec1
-with the nutils flag definitions and exception handling used by nadd.
+3.2.4 already has the exception checks from 4e5fb2c6a8345eaf9bcd42ce25788caa8365fec1.
 Include class-field dereferences from f828d8700c479113179e4651e32974cad5af2612
 and 424c8a0ac0edc9a8cdffdb62687fd1a750727172, so short-circuit nil guards
 are not replaced with unconditional field accesses.
 
 Add the array copy helper from d3e18ccb5eef80f35ccaab8f8551cdbc7acd9f7d
-required by the 3.3.1 bootstrap, retaining the original 3.2.2 helper for
+required by the 3.3.1 bootstrap, retaining the original 3.2.4 helper for
 the rebuilt compiler.
 
-Adapt create_varargs_paraloc_info to the caller-only 3.2.2 interface,
+Adapt create_varargs_paraloc_info to the caller-only 3.2.4 interface,
 before 8b9e90dc7a9c45eb6d0458daec566d8064e1ef52 added its side argument.
 
 Use max_operands in the optimizer as in 9b0ff05ee812e389651a5f0be280ca7837af3dc7;
 the imported RISC-V backend no longer defines MaxOps.
 
-Use the 3.2.2 optimizer's local CopyUsedRegs/ReleaseUsedRegs pattern, before
+Use the 3.2.4 optimizer's local CopyUsedRegs/ReleaseUsedRegs pattern, before
 94d7a02fae1d06a40fc9313f7e42323f97d577c7 introduced pooled TmpUsedRegs and
 TransferUsedRegs. Inline the instruction removal wrapped by
 2c54477807cf33e8ac18cecb469969a65bdf6797's RemoveInstruction helper.
@@ -69,7 +68,7 @@ Backport .dc.a and combined section flags from
 from 245b58c249b4b29ffc54e6c1e50a1474cc84f7b1 needed by the startup units.
 
 Use handle_locjump as before 28f25b2df0b1422fbcd6ac195a83cfbda40e4d9e:
-the 3.2.2 helper evaluates jump operands itself, so a second evaluation
+the 3.2.4 helper evaluates jump operands itself, so a second evaluation
 triggers internal error 200108222 while compiling boolean negations.
 
 Select the Pascal startup units as in 53542b7c5ec57aac80fa55eb4efc9c85fdf33129,
@@ -78,7 +77,7 @@ so the linker does not look for the replaced prt0.o startup object.
 Complete ppudump's CPU controller table as in
 40f0372d8ccf96c2d823fa731febafa894b4d84d.
 
-Use the shared Comp definition already present in 3.2.2, as in
+Use the shared Comp definition already present in 3.2.4, as in
 ad0d8858809d0240e0463384ce71df6ca39f05b7 and
 abe6e740f5651b0c53fbf4feb800272f2a10a3c0. The old RISC-V aliases otherwise
 make the Comp and Int64 TValue operators duplicate declarations.
@@ -122,7 +121,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  
  # Default is to generate a compiler for the same
  # platform as CPU_TARGET (a native compiler)
-@@ -213,6 +219,12 @@
+@@ -243,6 +249,12 @@
  ifeq ($(CPC_TARGET),aarch64)
  CPUSUF=a64
  endif
@@ -135,7 +134,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  
  # Do not define the default -d$(CPU_TARGET) because that
  # will conflict with our -d$(CPC_TARGET)
-@@ -315,6 +327,16 @@
+@@ -366,6 +378,16 @@
  override LOCALOPT+=-Fux86
  endif
  
@@ -152,7 +151,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  OPTWPOCOLLECT=-OWdevirtcalls,optvmts -FW$(BASEDIR)/pp1.wpo
  OPTWPOPERFORM=-Owdevirtcalls,optvmts -Fw$(BASEDIR)/pp1.wpo
  # symbol liveness WPO requires nm, smart linking and no stripping (the latter
-@@ -436,8 +458,8 @@
+@@ -487,8 +509,8 @@
  # CPU targets
  #####################################################################
  
@@ -163,7 +162,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  INSTALL_TARGETS=$(addsuffix _exe_install,$(sort $(CYCLETARGETS) $(PPC_TARGETS)))
  SYMLINKINSTALL_TARGETS=$(addsuffix _symlink_install,$(sort $(CYCLETARGETS) $(PPC_TARGETS)))
  
-@@ -823,7 +845,7 @@
+@@ -875,7 +897,7 @@
    EXCLUDE_80BIT_TARGETS=1
  endif
  
@@ -171,7 +170,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
 +ifneq ($(findstring $(CPU_SOURCE),aarch64 arm avr jvm m68k mips mipsel powerpc powerpc64 sparc sparc64 riscv32 riscv64),)
    EXCLUDE_80BIT_TARGETS=1
  endif
- 
+ endif
 --- a/fpcsrc/compiler/aasmtai.pas
 +++ b/fpcsrc/compiler/aasmtai.pas
 @@ -265,6 +265,10 @@
@@ -228,7 +227,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
           TSectionProgbits = (SPB_None,SPB_PROGBITS,SPB_NOBITS);
  
         { Generates a section / segment directive }
-@@ -1214,7 +1227,7 @@
+@@ -1217,7 +1230,7 @@
          sectype:=TAsmSectiontype(ppufile.getbyte);
          secalign:=ppufile.getlongint;
          name:=ppufile.getpshortstring;
@@ -237,7 +236,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
          secprogbits:=TSectionProgbits(ppufile.getbyte);
          sec:=nil;
        end;
-@@ -1232,7 +1245,7 @@
+@@ -1235,7 +1248,7 @@
          ppufile.putbyte(byte(sectype));
          ppufile.putlongint(secalign);
          ppufile.putstring(name^);
@@ -257,7 +256,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
          procedure WriteExtraHeader;virtual;
          procedure WriteExtraFooter;virtual;
          procedure WriteInstruction(hp: tai);
-@@ -213,7 +213,7 @@
+@@ -215,7 +215,7 @@
  { vtable for a class called Window:                                       }
  { .section .data.rel.ro._ZTV6Window,"awG",@progbits,_ZTV6Window,comdat    }
  { TODO: .data.ro not yet working}
@@ -266,7 +265,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
            '.rodata',
  {$else arm}
            '.data',
-@@ -459,9 +459,10 @@
+@@ -463,9 +463,10 @@
        end;
  
  
@@ -278,7 +277,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
        begin
          writer.AsmLn;
          case target_info.system of
-@@ -495,20 +496,19 @@
+@@ -499,20 +500,19 @@
          s:=sectionname(atype,aname,aorder);
          writer.AsmWrite(s);
          { flags explicitly defined? }
@@ -333,7 +332,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
            End;
          RefInInstruction := TmpResult;
        End;
-@@ -1343,7 +1343,12 @@
+@@ -1341,7 +1341,12 @@
  {$if defined(arm) or defined(aarch64)}
            (hp.condition=c_None) and
  {$endif arm or aarch64}
@@ -346,7 +345,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
            (JumpTargetOp(hp)^.typ = top_ref) and
            (JumpTargetOp(hp)^.ref^.symbol is TAsmLabel);
        end;
-@@ -1391,7 +1396,7 @@
+@@ -1389,7 +1394,7 @@
         to avoid endless loops with constructs such as "l5: ; jmp l5"           }
  
        var p1: tai;
@@ -355,7 +354,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
            p2: tai;
            l: tasmlabel;
            {$endif}
-@@ -1409,7 +1414,7 @@
+@@ -1407,7 +1412,7 @@
                if { the next instruction after the label where the jump hp arrives}
                   { is unconditional or of the same type as hp, so continue       }
                   IsJumpToLabelUncond(taicpu(p1))
@@ -364,7 +363,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  { for MIPS, it isn't enough to check the condition; first operands must be same, too. }
                   or
                   conditions_equal(taicpu(p1).condition,hp.condition) or
-@@ -1426,7 +1431,7 @@
+@@ -1424,7 +1429,7 @@
                     (IsJumpToLabelUncond(taicpu(p2)) or
                     (conditions_equal(taicpu(p2).condition,hp.condition))) and
                    SkipLabels(p1,p1))
@@ -373,7 +372,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
                   then
                  begin
                    { quick check for loops of the form "l5: ; jmp l5 }
-@@ -1447,7 +1452,7 @@
+@@ -1445,7 +1450,7 @@
                    JumpTargetOp(hp)^.ref^.symbol:=JumpTargetOp(taicpu(p1))^.ref^.symbol;
                    tasmlabel(JumpTargetOp(hp)^.ref^.symbol).increfs;
                  end
@@ -382,7 +381,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
                else
                  if conditions_equal(taicpu(p1).condition,inverse_cond(hp.condition)) then
                    if not FindAnyLabel(p1,l) then
-@@ -1478,7 +1483,7 @@
+@@ -1476,7 +1481,7 @@
                        if not GetFinalDestination(hp,succ(level)) then
                          exit;
                      end;
@@ -480,7 +479,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
           signindex   : shortint;
 --- a/fpcsrc/compiler/dbgdwarf.pas
 +++ b/fpcsrc/compiler/dbgdwarf.pas
-@@ -3800,10 +3800,12 @@
+@@ -3818,10 +3818,12 @@
                      asmline.concat(tai_comment.Create(strpnew('['+tostr(currfileinfo.line)+':'+tostr(currfileinfo.column)+']')));
  
                      if (prevlabel = nil) or
@@ -523,7 +522,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  
 --- a/fpcsrc/compiler/fpcdefs.inc
 +++ b/fpcsrc/compiler/fpcdefs.inc
-@@ -274,6 +274,33 @@
+@@ -304,6 +304,33 @@
    {$define SUPPORT_SAFECALL}
  {$endif aarch64}
  
@@ -559,7 +558,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  }
 --- a/fpcsrc/compiler/globals.pas
 +++ b/fpcsrc/compiler/globals.pas
-@@ -529,6 +529,18 @@
+@@ -539,6 +539,18 @@
          asmcputype : cpu_none;
          fputype : fpu_x87;
    {$endif i8086}
@@ -580,7 +579,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  {$ifndef jvm}
 --- a/fpcsrc/compiler/msg/errore.msg
 +++ b/fpcsrc/compiler/msg/errore.msg
-@@ -3833,6 +3833,7 @@
+@@ -3882,6 +3882,7 @@
  **2Cc<x>_Set default calling convention to <x>
  **2CD_Create also dynamic library (not supported)
  **2Ce_Compilation with emulated floating point opcodes
@@ -588,67 +587,19 @@ make the Comp and Int64 TValue operators duplicate declarations.
  **2Cf<x>_Select fpu instruction set to use; see fpc -i or fpc -if for possible values
  **2CF<x>_Minimal floating point constant precision (default, 32, 64)
  **2Cg_Generate PIC code
---- a/fpcsrc/compiler/nadd.pas
-+++ b/fpcsrc/compiler/nadd.pas
-@@ -1011,7 +1011,7 @@
-                     end;
-                   end
-                 { short to full boolean evalution possible and useful? }
--                else if not(might_have_sideeffects(right)) and not(cs_full_boolean_eval in localswitches) then
-+                else if not(might_have_sideeffects(right,[mhs_exceptions])) and not(cs_full_boolean_eval in localswitches) then
-                   begin
-                     case nodetype of
-                       andn,orn:
 --- a/fpcsrc/compiler/nutils.pas
 +++ b/fpcsrc/compiler/nutils.pas
-@@ -54,6 +54,13 @@
-                             then the parent node is processed again }
-                           pm_postandagain);
- 
-+    tmhs_flag = (
-+      { exceptions (overflow, sigfault etc.) are considered as side effect }
-+      mhs_exceptions
-+    );
-+    tmhs_flags = set of tmhs_flag;
-+    pmhs_flags = ^tmhs_flags;
-+
-     foreachnodefunction = function(var n: tnode; arg: pointer): foreachnoderesult of object;
-     staticforeachnodefunction = function(var n: tnode; arg: pointer): foreachnoderesult;
- 
-@@ -117,7 +124,7 @@
-     function genloadfield(n: tnode; const fieldname: string): tnode;
- 
-     { returns true, if the tree given might have side effects }
--    function might_have_sideeffects(n : tnode) : boolean;
-+    function might_have_sideeffects(n : tnode;const flags : tmhs_flags = []) : boolean;
- 
-     { count the number of nodes in the node tree,
-       rough estimation how large the tree "node" is }
-@@ -1368,13 +1375,19 @@
-              in_finalize_x,in_new_x,in_dispose_x,in_exit,in_copy_x,in_initialize_x,in_leave,in_cycle,
-              in_and_assign_x_y,in_or_assign_x_y,in_xor_assign_x_y,in_sar_assign_x_y,in_shl_assign_x_y,
-              in_shr_assign_x_y,in_rol_assign_x_y,in_ror_assign_x_y,in_neg_assign_x,in_not_assign_x])
-+          ) or
-+          ((mhs_exceptions in pmhs_flags(arg)^) and
-+           ((n.nodetype in [derefn,vecn]) or
+@@ -1382,6 +1382,7 @@
+           ) or
+           ((mhs_exceptions in pmhs_flags(arg)^) and
+            ((n.nodetype in [derefn,vecn]) or
 +            ((n.nodetype=subscriptn) and is_implicit_pointer_object_type(tsubscriptnode(n).left.resultdef)) or
-+            ((n.nodetype in [addn,subn,muln,divn,slashn,unaryminusn]) and (n.localswitches*[cs_check_overflow,cs_check_range]<>[]))
-+           )
+             ((n.nodetype in [addn,subn,muln,divn,slashn,unaryminusn]) and (n.localswitches*[cs_check_overflow,cs_check_range]<>[]))
+            )
            ) then
-           result:=fen_norecurse_true;
-       end;
- 
--    function might_have_sideeffects(n : tnode) : boolean;
-+    function might_have_sideeffects(n : tnode; const flags : tmhs_flags) : boolean;
-       begin
--        result:=foreachnodestatic(n,@check_for_sideeffect,nil);
-+        result:=foreachnodestatic(n,@check_for_sideeffect,@flags);
-       end;
- 
-     var
 --- a/fpcsrc/compiler/options.pas
 +++ b/fpcsrc/compiler/options.pas
-@@ -134,7 +134,8 @@
+@@ -135,7 +135,8 @@
                          + [system_i386_GO32V2]
                          + [system_i386_freebsd]
                          + [system_i386_netbsd]
@@ -658,7 +609,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  
    suppported_targets_x_smallr = systems_linux + systems_solaris + systems_android
                               + [system_i386_haiku,system_x86_64_haiku]
-@@ -694,6 +695,12 @@
+@@ -762,6 +763,12 @@
  {$ifdef sparc64}
        's',
  {$endif}
@@ -671,7 +622,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  {$ifdef avr}
        'V',
  {$endif}
-@@ -3594,6 +3601,23 @@
+@@ -3709,6 +3716,23 @@
          def_system_macro('FPC_COMP_IS_INT64');
        {$endif aarch64}
  
@@ -695,7 +646,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
        {$if defined(cpu8bitalu)}
          def_system_macro('CPUINT8');
        {$elseif defined(cpu16bitalu)}
-@@ -4034,12 +4058,13 @@
+@@ -4148,12 +4172,13 @@
    if not(option.FPUSetExplicitly) and
       ((target_info.system in [system_arm_wince,system_arm_gba,
           system_m68k_amiga,system_m68k_atari,
@@ -711,7 +662,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
       or (init_settings.fputype=fpu_soft)
  {$endif arm or m68k}
    then
-@@ -4147,6 +4172,36 @@
+@@ -4261,6 +4286,36 @@
      def_system_macro('CPUTHUMB2');
  {$endif arm}
  
@@ -1084,9 +1035,15 @@ make the Comp and Int64 TValue operators duplicate declarations.
                  paramanager.freecgpara(list,paraloc2);
 --- a/fpcsrc/compiler/riscv/hlcgrv.pas
 +++ b/fpcsrc/compiler/riscv/hlcgrv.pas
-@@ -118,0 +119 @@
+@@ -116,11 +116,19 @@
+         tmpref,
+         href : treference;
+         l : TAsmLabel;
 +        vmtoffset: longint;
-@@ -123 +124,8 @@
+       begin
+         if (procdef.extnumber=$ffff) then
+           Internalerror(2000061304);
+ 
 -        reference_reset_base(href,voidpointertype,NR_X5,tobjectdef(procdef.struct).vmtmethodoffset(procdef.extnumber),ctempposinvalid, sizeof(pint),[]);
 +        vmtoffset:=tobjectdef(procdef.struct).vmtmethodoffset(procdef.extnumber);
 +        if not is_imm12(vmtoffset) then
@@ -1096,7 +1053,10 @@ make the Comp and Int64 TValue operators duplicate declarations.
 +            vmtoffset:=0;
 +          end;
 +        reference_reset_base(href,voidpointertype,NR_X5,vmtoffset,ctempposinvalid, sizeof(pint),[]);
-@@ -152,7 +152,7 @@
+         cg.a_load_ref_reg(list,OS_ADDR,OS_ADDR,href,NR_X5);
+ 
+         list.concat(taicpu.op_reg_reg(A_JALR,NR_X0,NR_X5));
+@@ -152,7 +160,7 @@
        if make_global then
          list.concat(Tai_symbol.Createname_global(labelname,AT_FUNCTION,0,voidcodepointertype))
        else
@@ -1105,7 +1065,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  
        { the wrapper might need aktlocaldata for the additional data to
          load the constant }
-@@ -257,15 +257,6 @@
+@@ -257,15 +265,6 @@
      end;
  
  
@@ -1232,10 +1192,10 @@ make the Comp and Int64 TValue operators duplicate declarations.
 +            ,abi_riscv_hf
         );
  
-      const
+        tcgbackend = (
 --- a/fpcsrc/compiler/systems.pas
 +++ b/fpcsrc/compiler/systems.pas
-@@ -238,7 +238,8 @@
+@@ -240,7 +240,8 @@
         systems_android = [system_arm_android, system_aarch64_android, system_i386_android, system_x86_64_android, system_mipsel_android];
         systems_linux = [system_i386_linux,system_x86_64_linux,system_powerpc_linux,system_powerpc64_linux,
                         system_arm_linux,system_sparc_linux,system_sparc64_linux,system_m68k_linux,
@@ -1245,7 +1205,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
         systems_dragonfly = [system_x86_64_dragonfly];
         systems_freebsd = [system_i386_freebsd,
                            system_x86_64_freebsd];
-@@ -282,7 +283,7 @@
+@@ -284,7 +285,7 @@
                             obsolete_system_mips_embedded,system_arm_embedded,
                             system_powerpc64_embedded,system_avr_embedded,
                             system_jvm_java32,system_mipseb_embedded,system_mipsel_embedded,
@@ -1254,7 +1214,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  
         { all systems that allow section directive }
         systems_allow_section = systems_embedded;
-@@ -348,7 +349,8 @@
+@@ -350,7 +351,8 @@
                                     system_i386_linux,system_powerpc64_linux,system_sparc64_linux,system_x86_64_linux,
                                     system_m68k_atari,system_m68k_palmos,
                                     system_i386_openbsd,system_x86_64_openbsd,
@@ -1264,7 +1224,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
                                    ]+systems_darwin+systems_amigalike;
  
         { all systems that use garbage collection for reference-counted types }
-@@ -407,7 +409,7 @@
+@@ -428,7 +430,7 @@
         cpu2str : array[TSystemCpu] of string[10] =
              ('','i386','m68k','alpha','powerpc','sparc','vm','ia64','x86_64',
               'mips','arm', 'powerpc64', 'avr', 'mipsel','jvm', 'i8086',
@@ -1273,8 +1233,8 @@ make the Comp and Int64 TValue operators duplicate declarations.
  
         abiinfo : array[tabi] of tabiinfo = (
           (name: 'DEFAULT'; supported: true),
-@@ -420,7 +422,8 @@
-          (name: 'EABIHF' ; supported:{$ifdef FPC_ARMHF}true{$else}false{$endif}),
+@@ -441,7 +443,8 @@
+          (name: 'EABIHF' ; supported:{$if defined(arm)}true{$else}false{$endif}),
           (name: 'OLDWIN32GNU'; supported:{$ifdef I386}true{$else}false{$endif}),
           (name: 'AARCH64IOS'; supported:{$ifdef aarch64}true{$else}false{$endif}),
 -         (name: 'LINUX386_SYSV'; supported:{$if defined(i386)}true{$else}false{$endif})
@@ -1282,8 +1242,8 @@ make the Comp and Int64 TValue operators duplicate declarations.
 +         (name: 'RISCVHF'; supported:{$if defined(riscv32) or defined(riscv64)}true{$else}false{$endif})
         );
  
-     var
-@@ -1058,6 +1061,14 @@
+        cgbackend2str: array[tcgbackend] of ansistring = (
+@@ -1106,6 +1109,14 @@
  {$ifdef wasm}
    default_target(system_wasm_wasm32);
  {$endif}
@@ -1457,9 +1417,9 @@ make the Comp and Int64 TValue operators duplicate declarations.
  end.
 --- a/fpcsrc/compiler/systems/t_linux.pas
 +++ b/fpcsrc/compiler/systems/t_linux.pas
-@@ -182,6 +182,12 @@
- {$ifdef sparc64}
-       LibrarySearchPath.AddLibraryPath(sysrootpath,'=/usr/lib/sparc64-linux-gnu',true);
+@@ -194,6 +194,12 @@
+       LibrarySearchPath.AddLibraryPath(sysrootpath,'=/usr/lib64',true);
+       LibrarySearchPath.AddLibraryPath(sysrootpath,'=/lib64',true);
  {$endif sparc64}
 +{$ifdef riscv32}
 +      LibrarySearchPath.AddLibraryPath(sysrootpath,'=/usr/lib/riscv32-linux-gnu',true);
@@ -1470,7 +1430,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
      end;
  end;
  
-@@ -235,6 +241,13 @@
+@@ -247,6 +253,13 @@
    const defdynlinker='/lib64/ld-linux.so.2';
  {$endif sparc64}
  
@@ -1484,7 +1444,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  
  procedure SetupDynlinker(out DynamicLinker:string;out libctype:TLibcType);
  begin
-@@ -339,6 +352,8 @@
+@@ -351,6 +364,8 @@
                     platform_select='-EB';
    {$endif}
  {$endif}
@@ -1493,7 +1453,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  
  var
    platformopt: string;
-@@ -500,7 +515,11 @@
+@@ -512,7 +527,11 @@
             Message1(exec_w_init_file_not_found,'crti.o');
  
           { then the crtbegin* }
@@ -1506,7 +1466,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
             begin
               if librarysearchpath.FindFile('crtbeginS.o',false,s) then
                 AddFileName(s)
-@@ -604,7 +623,11 @@
+@@ -616,7 +635,11 @@
        { objects which must be at the end }
        if linklibc and (libctype<>uclibc) then
         begin
@@ -1519,7 +1479,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
             begin
               found1:=librarysearchpath.FindFile('crtendS.o',false,s1);
               if not(found1) then
-@@ -1893,5 +1916,15 @@
+@@ -1223,5 +1246,15 @@
    RegisterTarget(system_mipseb_linux_info);
  {$endif MIPSEL}
  {$endif MIPS}
@@ -1612,17 +1572,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  function full_version_string:string;
 --- a/fpcsrc/packages/fcl-res/src/elfconsts.pp
 +++ b/fpcsrc/packages/fcl-res/src/elfconsts.pp
-@@ -22,7 +22,8 @@
- type
-   TElfMachineType = (emtnone, emtsparc, emti386, emtm68k, emtppc, emtppc64,
-                      emtarm, emtarmeb, emtia64, emtx86_64, emtalpha,
--                     emtmips, emtmipsel, emtppc64le, emtaarch64);
-+                     emtmips, emtmipsel, emtppc64le, emtaarch64,
-+                     emtriscv32, emtriscv64);
- const
-   ELFMAGIC     = chr($7f)+'ELF';
- 
-@@ -73,10 +74,18 @@
+@@ -75,10 +75,18 @@
    EM_X86_64      = 62;
    EM_AARCH64     = 183;
    EM_ALPHA       = $9026; //unofficial, but used by gnu toolchain
@@ -1641,7 +1591,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
    //section type
    SHT_NULL     =  0;
    SHT_PROGBITS =  1;
-@@ -137,6 +146,8 @@
+@@ -140,6 +148,8 @@
    R_ALPHA_REFQUAD =   2;
    R_IA64_DIR64LSB = $27;
    R_MIPS_32       =   2;
@@ -1652,7 +1602,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
    //fpc resource constants
 --- a/fpcsrc/packages/fcl-res/src/elfreader.pp
 +++ b/fpcsrc/packages/fcl-res/src/elfreader.pp
-@@ -290,6 +290,10 @@
+@@ -291,6 +291,10 @@
                      fMachineType:=emtmipsel
                    else
                      fMachineType:=emtmips;
@@ -1665,7 +1615,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
      subreader.Free;
 --- a/fpcsrc/packages/fcl-res/src/elfsubwriter.inc
 +++ b/fpcsrc/packages/fcl-res/src/elfsubwriter.inc
-@@ -425,7 +425,12 @@
+@@ -426,7 +426,12 @@
        EM_PPC64  : begin RelocType:=R_PPC64_ADDR64;  SectionType:=SHT_RELA; end;
        EM_ALPHA  : begin RelocType:=R_ALPHA_REFQUAD; SectionType:=SHT_RELA; end;
        EM_IA_64  : begin RelocType:=R_IA64_DIR64LSB; SectionType:=SHT_RELA; end;
@@ -1679,7 +1629,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
        else
          raise EElfResourceWriterUnknownMachineException.Create('');
      end;
-@@ -437,6 +442,7 @@
+@@ -438,6 +443,7 @@
    fDataAlignment:=4;
    {$ENDIF}
    if aMachineType=EM_IA_64 then fMachineFlags:=EF_IA_64_ABI64
@@ -1689,7 +1639,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  
 --- a/fpcsrc/packages/fcl-res/src/elfwriter.pp
 +++ b/fpcsrc/packages/fcl-res/src/elfwriter.pp
-@@ -557,7 +557,9 @@
+@@ -558,7 +558,9 @@
      emtia64   : begin fMachineTypeInt:=EM_IA_64; fBits:=ELFCLASS64; fOrder:=ELFDATA2LSB; end;
      emtx86_64 : begin fMachineTypeInt:=EM_X86_64; fBits:=ELFCLASS64; fOrder:=ELFDATA2LSB; end;
      emtmips   : begin fMachineTypeInt:=EM_MIPS; fBits:=ELFCLASS32; fOrder:=ELFDATA2MSB; end;
@@ -1800,7 +1750,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
    );
  
    // Useful
-@@ -2813,6 +2813,8 @@
+@@ -2890,6 +2890,8 @@
        powerpc:  result := GetGccDirArch('cpupowerpc','-m32');
        powerpc64:result := GetGccDirArch('cpupowerpc64','-m64');
        aarch64:  result := GetGccDirArch('cpuaarch64','');
@@ -2112,7 +2062,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
    end;
 --- a/fpcsrc/rtl/inc/objpas.inc
 +++ b/fpcsrc/rtl/inc/objpas.inc
-@@ -601,7 +601,7 @@
+@@ -673,7 +673,7 @@
            ClassName := PVmt(Self)^.vClassName^;
          end;
  
@@ -2123,7 +2073,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
          // call to ClassName inlined here, this eliminates stack and string copying.
 --- a/fpcsrc/rtl/inc/objpash.inc
 +++ b/fpcsrc/rtl/inc/objpash.inc
-@@ -218,7 +218,7 @@
+@@ -226,7 +226,7 @@
            class function ClassType : tclass;{$ifdef SYSTEMINLINE}inline;{$endif}
            class function ClassInfo : pointer;
            class function ClassName : shortstring;
@@ -2192,7 +2142,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
    negative : boolean;
 --- a/fpcsrc/rtl/inc/system.inc
 +++ b/fpcsrc/rtl/inc/system.inc
-@@ -277,6 +277,22 @@
+@@ -281,6 +281,22 @@
    {$define SYSPROCDEFINED}
  {$endif cpuaarch64}
  
@@ -2323,8 +2273,8 @@ make the Comp and Int64 TValue operators duplicate declarations.
 +Procedure SetTextLineEnding(var f:Text; Ending:ShortString);
  function GetTextCodePage(var T: Text): TSystemCodePage;
  procedure SetTextCodePage(var T: Text; CodePage: TSystemCodePage);
- {$endif FPC_HAS_FEATURE_TEXTIO}
-@@ -1516,7 +1561,7 @@
+ procedure SetTextAutoFlush (var T: Text; AutoFlush: boolean);
+@@ -1537,7 +1582,7 @@
  Procedure Error(RunTimeError : TRunTimeError);
  {$ifdef FPC_HAS_FEATURE_COMMANDARGS}
  Function  ParamCount:Longint;
@@ -2344,7 +2294,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  Begin
    TextRec(F).LineEnd:=Ending;
  End;
-@@ -611,7 +611,7 @@
+@@ -647,7 +647,7 @@
  end;
  
  
@@ -2353,7 +2303,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  begin
  {$ifdef FPC_HAS_FEATURE_COMMANDARGS}
    if paramstr(nr)='' then
-@@ -708,7 +708,7 @@
+@@ -744,7 +744,7 @@
  end;
  
  
@@ -2362,7 +2312,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  Begin
    If (InOutRes<>0) then
     exit;
-@@ -725,7 +725,7 @@
+@@ -761,7 +761,7 @@
  End;
  
  
@@ -2371,7 +2321,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  Begin
    If (InOutRes<>0) then
     exit;
-@@ -751,10 +751,10 @@
+@@ -787,10 +787,10 @@
  
  
  { provide local access to write_str }
@@ -2384,7 +2334,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  
  Procedure fpc_Write_Text_Pchar_as_Array(Len : Longint;var f : Text;const s : array of char; zerobased: boolean = true); iocheck; compilerproc;
  var
-@@ -949,7 +949,7 @@
+@@ -985,7 +985,7 @@
  
  Procedure fpc_Write_Text_SInt(Len : Longint;var t : Text;l : ValSInt); iocheck; compilerproc;
  var
@@ -2393,7 +2343,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  Begin
    If (InOutRes<>0) then
     exit;
-@@ -960,7 +960,7 @@
+@@ -996,7 +996,7 @@
  
  Procedure fpc_Write_Text_UInt(Len : Longint;var t : Text;l : ValUInt); iocheck; compilerproc;
  var
@@ -2402,7 +2352,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  Begin
    If (InOutRes<>0) then
     exit;
-@@ -971,7 +971,7 @@
+@@ -1007,7 +1007,7 @@
  
  Procedure fpc_Write_Text_SInt_Iso(Len : Longint;var t : Text;l : ValSInt); iocheck; compilerproc;
  var
@@ -2411,7 +2361,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  Begin
    If (InOutRes<>0) then
     exit;
-@@ -987,7 +987,7 @@
+@@ -1023,7 +1023,7 @@
  
  Procedure fpc_Write_Text_UInt_Iso(Len : Longint;var t : Text;l : ValUInt); iocheck; compilerproc;
  var
@@ -2420,7 +2370,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  Begin
    If (InOutRes<>0) then
     exit;
-@@ -1003,7 +1003,7 @@
+@@ -1039,7 +1039,7 @@
  {$ifndef CPU64}
  procedure fpc_write_text_qword(len : longint;var t : text;q : qword); iocheck; compilerproc;
  var
@@ -2429,7 +2379,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  begin
    if (InOutRes<>0) then
     exit;
-@@ -1014,7 +1014,7 @@
+@@ -1050,7 +1050,7 @@
  
  procedure fpc_write_text_int64(len : longint;var t : text;i : int64); iocheck; compilerproc;
  var
@@ -2438,7 +2388,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  begin
    if (InOutRes<>0) then
     exit;
-@@ -1025,7 +1025,7 @@
+@@ -1061,7 +1061,7 @@
  
  procedure fpc_write_text_qword_iso(len : longint;var t : text;q : qword); iocheck; compilerproc;
  var
@@ -2447,7 +2397,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  begin
    if (InOutRes<>0) then
      exit;
-@@ -1041,7 +1041,7 @@
+@@ -1077,7 +1077,7 @@
  
  procedure fpc_write_text_int64_iso(len : longint;var t : text;i : int64); iocheck; compilerproc;
  var
@@ -2456,7 +2406,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  begin
    if (InOutRes<>0) then
     exit;
-@@ -1059,7 +1059,7 @@
+@@ -1095,7 +1095,7 @@
  {$if defined(CPU16) or defined(CPU8)}
  procedure fpc_write_text_longword(len : longint;var t : text;q : longword); iocheck; compilerproc;
  var
@@ -2465,7 +2415,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  begin
    if (InOutRes<>0) then
     exit;
-@@ -1070,7 +1070,7 @@
+@@ -1106,7 +1106,7 @@
  
  procedure fpc_write_text_longint(len : longint;var t : text;i : longint); iocheck; compilerproc;
  var
@@ -2474,7 +2424,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  begin
    if (InOutRes<>0) then
     exit;
-@@ -1081,7 +1081,7 @@
+@@ -1117,7 +1117,7 @@
  
  procedure fpc_write_text_longword_iso(len : longint;var t : text;q : longword); iocheck; compilerproc;
  var
@@ -2483,7 +2433,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  begin
    if (InOutRes<>0) then
      exit;
-@@ -1097,7 +1097,7 @@
+@@ -1133,7 +1133,7 @@
  
  procedure fpc_write_text_longint_iso(len : longint;var t : text;i : longint); iocheck; compilerproc;
  var
@@ -2492,7 +2442,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  begin
    if (InOutRes<>0) then
     exit;
-@@ -1113,7 +1113,7 @@
+@@ -1149,7 +1149,7 @@
  
  procedure fpc_write_text_word(len : longint;var t : text;q : word); iocheck; compilerproc;
  var
@@ -2501,7 +2451,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  begin
    if (InOutRes<>0) then
     exit;
-@@ -1124,7 +1124,7 @@
+@@ -1160,7 +1160,7 @@
  
  procedure fpc_write_text_smallint(len : longint;var t : text;i : smallint); iocheck; compilerproc;
  var
@@ -2510,7 +2460,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  begin
    if (InOutRes<>0) then
     exit;
-@@ -1135,7 +1135,7 @@
+@@ -1171,7 +1171,7 @@
  
  procedure fpc_write_text_word_iso(len : longint;var t : text;q : word); iocheck; compilerproc;
  var
@@ -2519,7 +2469,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  begin
    if (InOutRes<>0) then
      exit;
-@@ -1151,7 +1151,7 @@
+@@ -1187,7 +1187,7 @@
  
  procedure fpc_write_text_smallint_iso(len : longint;var t : text;i : smallint); iocheck; compilerproc;
  var
@@ -2528,7 +2478,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  begin
    if (InOutRes<>0) then
     exit;
-@@ -1168,7 +1168,7 @@
+@@ -1204,7 +1204,7 @@
  {$ifndef FPUNONE}
  Procedure fpc_Write_Text_Float(rt,fixkomma,Len : Longint;var t : Text;r : ValReal); iocheck; compilerproc;
  var
@@ -2537,7 +2487,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  Begin
    If (InOutRes<>0) then
     exit;
-@@ -1179,7 +1179,7 @@
+@@ -1215,7 +1215,7 @@
  
  Procedure fpc_Write_Text_Float_iso(rt,fixkomma,Len : Longint;var t : Text;r : ValReal); iocheck; compilerproc;
  var
@@ -2546,7 +2496,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  Begin
    If (InOutRes<>0) then
     exit;
-@@ -1191,7 +1191,7 @@
+@@ -1227,7 +1227,7 @@
  procedure fpc_write_text_enum(typinfo,ord2strindex:pointer;len:sizeint;var t:text;ordinal:longint); iocheck; compilerproc;
  
  var
@@ -2555,7 +2505,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  
  begin
  {$ifdef EXCLUDE_COMPLEX_PROCS}
-@@ -1219,7 +1219,7 @@
+@@ -1255,7 +1255,7 @@
        end;
  {$else EXCLUDE_COMPLEX_PROCS}
  var
@@ -2564,7 +2514,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  Begin
    If (InOutRes<>0) then
     exit;
-@@ -1336,7 +1336,7 @@
+@@ -1372,7 +1372,7 @@
                                  Read(Ln)
  *****************************************************************************}
  
@@ -2573,7 +2523,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  begin
    NextChar:=false;
    if (TextRec(f).BufPos<TextRec(f).BufEnd) then
-@@ -1361,7 +1361,7 @@
+@@ -1397,7 +1397,7 @@
    the buffer is empty
  }
  var
@@ -2582,7 +2532,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  begin
    s:='';
    IgnoreSpaces:=false;
-@@ -1385,7 +1385,7 @@
+@@ -1421,7 +1421,7 @@
  end;
  
  
@@ -2591,7 +2541,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  {
    Read numeric input, if buffer is empty then return True
  }
-@@ -1419,7 +1419,7 @@
+@@ -1455,7 +1455,7 @@
  end;
  
  
@@ -2600,7 +2550,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  {
   Ignore leading blanks (incl. EOF) and return the first characters matching
   an integer in the format recognized by the Val procedure:
-@@ -1477,7 +1477,7 @@
+@@ -1513,7 +1513,7 @@
  end;
  
  
@@ -2609,7 +2559,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  {
   Ignore leading blanks (incl. EOF) and return the first characters matching
   a float number in the format recognized by the Val procedure:
-@@ -1714,7 +1714,7 @@
+@@ -1750,7 +1750,7 @@
  End;
  
  
@@ -2618,7 +2568,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  Begin
    s[0]:=chr(ReadPCharLen(f,pchar(@s[1]),high(s)));
  End;
-@@ -1916,7 +1916,7 @@
+@@ -1952,7 +1952,7 @@
  
  Procedure fpc_Read_Text_SInt(var f : Text; out l : ValSInt); iocheck; compilerproc;
  var
@@ -2627,7 +2577,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
    code : ValSInt;
  Begin
    l:=0;
-@@ -1946,7 +1946,7 @@
+@@ -1982,7 +1982,7 @@
  
  Procedure fpc_Read_Text_SInt_Iso(var f : Text; out l : ValSInt); iocheck; compilerproc;
  var
@@ -2636,7 +2586,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
    code : ValSInt;
  Begin
    l:=0;
-@@ -1963,7 +1963,7 @@
+@@ -1999,7 +1999,7 @@
  
  Procedure fpc_Read_Text_UInt(var f : Text; out u : ValUInt);  iocheck; compilerproc;
  var
@@ -2645,7 +2595,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
    code : ValSInt;
  Begin
    u:=0;
-@@ -1990,7 +1990,7 @@
+@@ -2026,7 +2026,7 @@
  
  Procedure fpc_Read_Text_UInt_Iso(var f : Text; out u : ValUInt);  iocheck; compilerproc;
  var
@@ -2654,7 +2604,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
    code : ValSInt;
  Begin
    u:=0;
-@@ -2007,7 +2007,7 @@
+@@ -2043,7 +2043,7 @@
  {$ifndef FPUNONE}
  procedure fpc_Read_Text_Float(var f : Text; out v : ValReal); iocheck; compilerproc;
  var
@@ -2663,7 +2613,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
    code : Word;
  begin
    v:=0.0;
-@@ -2030,7 +2030,7 @@
+@@ -2066,7 +2066,7 @@
  
  procedure fpc_Read_Text_Float_Iso(var f : Text; out v : ValReal); iocheck; compilerproc;
  var
@@ -2672,7 +2622,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
    code : Word;
  begin
    v:=0.0;
-@@ -2046,7 +2046,7 @@
+@@ -2082,7 +2082,7 @@
  
  procedure fpc_read_text_enum(str2ordindex:pointer;var t:text;out ordinal:longint); iocheck;compilerproc;
  
@@ -2681,7 +2631,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
      code:valsint;
  
  begin
-@@ -2067,7 +2067,7 @@
+@@ -2103,7 +2103,7 @@
  
  procedure fpc_Read_Text_Currency(var f : Text; out v : Currency); iocheck; compilerproc;
  var
@@ -2690,7 +2640,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
    code : ValSInt;
  begin
  {$ifdef FPUNONE}
-@@ -2094,7 +2094,7 @@
+@@ -2130,7 +2130,7 @@
  
  procedure fpc_Read_Text_Currency_Iso(var f : Text; out v : Currency); iocheck; compilerproc;
  var
@@ -2699,7 +2649,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
    code : ValSInt;
  begin
    v:=0;
-@@ -2112,7 +2112,7 @@
+@@ -2148,7 +2148,7 @@
  
  procedure fpc_Read_Text_QWord(var f : text; out q : qword); iocheck; compilerproc;
  var
@@ -2708,7 +2658,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
    code : longint;
  Begin
    q:=0;
-@@ -2134,7 +2134,7 @@
+@@ -2170,7 +2170,7 @@
  
  procedure fpc_Read_Text_QWord_Iso(var f : text; out q : qword); iocheck; compilerproc;
  var
@@ -2717,7 +2667,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
    code : longint;
  Begin
    q:=0;
-@@ -2149,7 +2149,7 @@
+@@ -2185,7 +2185,7 @@
  
  procedure fpc_Read_Text_Int64(var f : text; out i : int64); iocheck; compilerproc;
  var
@@ -2726,7 +2676,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
    code : Longint;
  Begin
    i:=0;
-@@ -2171,7 +2171,7 @@
+@@ -2207,7 +2207,7 @@
  
  procedure fpc_Read_Text_Int64_Iso(var f : text; out i : int64); iocheck; compilerproc;
  var
@@ -2735,7 +2685,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
    code : Longint;
  Begin
    i:=0;
-@@ -2190,7 +2190,7 @@
+@@ -2226,7 +2226,7 @@
  {$if defined(CPU16) or defined(CPU8)}
  procedure fpc_Read_Text_LongWord(var f : text; out q : longword); iocheck; compilerproc;
  var
@@ -2744,7 +2694,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
    code : longint;
  Begin
    q:=0;
-@@ -2212,7 +2212,7 @@
+@@ -2248,7 +2248,7 @@
  
  procedure fpc_Read_Text_LongInt(var f : text; out i : longint); iocheck; compilerproc;
  var
@@ -2784,7 +2734,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
    if paramstr(nr)='' then
 --- a/fpcsrc/rtl/inc/ustrings.inc
 +++ b/fpcsrc/rtl/inc/ustrings.inc
-@@ -1436,7 +1436,7 @@
+@@ -1445,7 +1445,7 @@
  end;
  
  
@@ -2795,7 +2745,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  begin
 --- a/fpcsrc/rtl/inc/variant.inc
 +++ b/fpcsrc/rtl/inc/variant.inc
-@@ -420,7 +420,7 @@
+@@ -445,7 +445,7 @@
  
  operator :=(const source : variant) dest : char;{$ifdef SYSTEMINLINE}inline;{$endif}
  Var
@@ -2804,7 +2754,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  begin
    VariantManager.VarToPStr(S,Source);
    If Length(S)>0 then
-@@ -772,7 +772,7 @@
+@@ -797,7 +797,7 @@
  { Chars }
  operator :=(const source : olevariant) dest : char;{$ifdef SYSTEMINLINE}inline;{$endif}
    var
@@ -2900,7 +2850,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  {$endif}
 --- a/fpcsrc/rtl/linux/ostypes.inc
 +++ b/fpcsrc/rtl/linux/ostypes.inc
-@@ -306,7 +306,7 @@
+@@ -310,7 +310,7 @@
      { SIGCHLD or CLONE_CHILD_CLEARTID or CLONE_CHILD_SETTID }
      clone_flags_fork = $01200011;
  
@@ -2957,15 +2907,6 @@ make the Comp and Int64 TValue operators duplicate declarations.
       jalr x0, x1
 --- a/fpcsrc/rtl/linux/system.pp
 +++ b/fpcsrc/rtl/linux/system.pp
-@@ -45,7 +45,7 @@
- function get_cmdline:Pchar; deprecated 'use paramstr' ;
- property cmdline:Pchar read get_cmdline;
- 
--{$if defined(CPUARM) or defined(CPUM68K) or (defined(CPUSPARC) and defined(VER2_6))}
-+{$if defined(CPURISCV32) or defined(CPURISCV64) or defined(CPUARM) or defined(CPUM68K) or (defined(CPUSPARC) and defined(VER2_6))}
- {$define FPC_LOAD_SOFTFPU}
- {$endif}
- 
 @@ -214,7 +214,7 @@
  var
   execpathstr : shortstring;
@@ -3130,10 +3071,10 @@ make the Comp and Int64 TValue operators duplicate declarations.
    writeln('                         i386, x86_64, arm (coff)');
    writeln('                         i386, x86_64, powerpc, powerpc64, arm, armeb, m68k,');
 +  writeln('                         riscv32, riscv64,');
-   writeln('                         sparc, alpha, ia64, mips, mipsel (elf)');
+   writeln('                         sparc, sparc64, alpha, ia64, mips, mipsel (elf)');
    writeln('                         i386, x86_64, powerpc, powerpc64, arm, aarch64 (mach-o)');
    writeln('                         bigendian, littleendian (external)');
-@@ -260,6 +261,8 @@
+@@ -261,6 +262,8 @@
      mtmipsel : Result.MachineType:=emtmipsel;
      mtppc64le : Result.MachineType:=emtppc64le;
      mtaarch64 : Result.MachineType:=emtaarch64;
@@ -3144,42 +3085,7 @@ make the Comp and Int64 TValue operators duplicate declarations.
  
 --- a/fpcsrc/utils/fpcres/target.pas
 +++ b/fpcsrc/utils/fpcres/target.pas
-@@ -23,6 +23,7 @@
- type
-   TMachineType = (mtnone, mti386,mtx86_64,mtppc,mtppc64,mtarm,mtarmeb,mtm68k,
-                   mtsparc,mtalpha,mtia64,mtmips,mtmipsel,mtaarch64,mtppc64le,
-+                  mtriscv32,mtriscv64,
-                   mtBigEndian,mtLittleEndian);
-   TMachineTypes = set of TMachineType;
- 
-@@ -35,6 +36,7 @@
-         (subarm: TSubMachineTypeArm);
-       mtnone, mti386,mtx86_64,mtppc,mtppc64,mtm68k,
-       mtsparc,mtalpha,mtia64,mtmips,mtmipsel,mtaarch64,mtppc64le,
-+      mtriscv32,mtriscv64,
-       mtBigEndian,mtLittleEndian:
-         (subgen: TSubMachineTypeGeneric);
-   end;
-@@ -85,6 +87,8 @@
-     (name : 'mipsel';       formats : [ofElf]),                   //mtmipsel
-     (name : 'aarch64';      formats : [ofElf, ofCoff, ofMachO]),  //mtaarch64
-     (name : 'powerpc64le';  formats : [ofElf]),                   //mtppc64le
-+    (name : 'riscv32';      formats : [ofElf]),                   //mtriscv32
-+    (name : 'riscv64';      formats : [ofElf]),                   //mtriscv64
-     (name : 'bigendian';    formats : [ofExt]),                   //mtBigEndian
-     (name : 'littleendian'; formats : [ofExt])                    //mtLittleEndian
-   );
-@@ -102,7 +106,8 @@
-                                                      mtppc64,mtarm,mtarmeb,
-                                                      mtm68k,mtsparc,mtalpha,
-                                                      mtia64,mtmips,mtmipsel,
--                                                     mtppc64le,mtaarch64]),
-+                                                     mtppc64le,mtaarch64,
-+                                                     mtriscv32,mtriscv64]),
-     (name : 'coff';     ext : '.o';      machines : [mti386,mtx86_64,mtarm,
-                                                      mtaarch64,mtppc,mtppc64]),
-     (name : 'xcoff';    ext : '.o';      machines : [mtppc{,mtppc64}]),
-@@ -159,6 +164,12 @@
+@@ -170,6 +170,12 @@
    {$elseif defined(CPUAARCH64)}
      machine : mtaarch64;
      submachine : (subgen: smtgen_all);
