@@ -1,40 +1,40 @@
 --- a/tests/test_filelock.py
 +++ b/tests/test_filelock.py
-@@ -313,7 +313,7 @@
+@@ -311,7 +311,7 @@
  # A kill switch, not a budget: the run takes 1 to 2 s untraced, but under the coverage tracer 100 threads convoy on its
  # data lock, and on a two-vCPU Windows runner that ran twenty times slower than on a desktop. A stuck worker must fail
  # the run with its stack instead of hiding behind a larger number.
 -@pytest.mark.timeout(60)
 +@pytest.mark.timeout(300)
- @pytest.mark.parametrize("lock_type", [FileLock, SoftFileLock])
- def test_threaded_shared_lock_obj(lock_type: type[BaseFileLock], tmp_path: Path) -> None:
-     if sys.platform == "win32" and lock_type.__name__ == "SoftFileLock":  # pragma: win32 cover
-@@ -349,7 +349,7 @@
+ @pytest.mark.parametrize(
+     "lock_type",
+     [
+@@ -373,7 +373,7 @@
  
  
  # A kill switch, not a budget: see test_threaded_shared_lock_obj.
 -@pytest.mark.timeout(60)
 +@pytest.mark.timeout(300)
- @pytest.mark.parametrize("lock_type", [FileLock, SoftFileLock])
- def test_threaded_lock_different_lock_obj(lock_type: type[BaseFileLock], tmp_path: Path) -> None:
-     if sys.platform == "win32" and (hasattr(sys, "pypy_version_info") or lock_type.__name__ == "SoftFileLock"):
-@@ -942,6 +942,7 @@
-         assert txt_file.read_text(encoding="utf-8") == uuid
+ @pytest.mark.parametrize(
+     "lock_type",
+     [
+@@ -984,6 +984,7 @@
+         SoftFileLock(tmp_path / "a.lock").acquire()
  
  
 +@pytest.mark.timeout(300)
  @pytest.mark.parametrize("lock_type", [FileLock, SoftFileLock])
  def test_thrashing_with_thread_pool_passing_lock_to_threads(tmp_path: Path, lock_type: type[BaseFileLock]) -> None:
      def mess_with_file(lock_: BaseFileLock) -> None:
-@@ -955,6 +956,7 @@
-     assert all(r.result() is None for r in results)
+@@ -1004,6 +1005,7 @@
+         assert txt_file.read_text(encoding="utf-8") == uuid
  
  
 +@pytest.mark.timeout(300)
  @pytest.mark.parametrize("lock_type", [FileLock, SoftFileLock])
  def test_thrashing_with_thread_pool_global_lock(tmp_path: Path, lock_type: type[BaseFileLock]) -> None:
      def mess_with_file() -> None:
-@@ -969,6 +971,7 @@
+@@ -1018,6 +1020,7 @@
      assert all(r.result() is None for r in results)
  
  
