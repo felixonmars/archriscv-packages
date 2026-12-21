@@ -1,7 +1,7 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -23,6 +23,13 @@
- b2sums=('474b69bb8753270757cacd78d98c12e257e326bfedc933a1a72c341d569c26fe37b38b004dd340713af875ead2231004e07d2013715dbe8d74398a04d22a6403'
+@@ -23,6 +23,26 @@
+ b2sums=('83788bddc869de3f862122e440fa24185c150d521c827932d5e7fbc45d6146d36a3bae7d89b5d5d695dd04f942b6d5cb5628e2226fb91152b123fd2f6369184a'
          '6cea74df1b6bd914e7845635a5a4b72bd6bd71f8135d900a744bc156dd256e97b9e179e47958cf135cd77726ce2a22a19c71343f49dfc1f34ba8958e3a76e5e8')
  
 +prepare() {
@@ -9,6 +9,19 @@
 +
 +  # The DoH restart test's 100ms client timeout is too tight on riscv64 builders.
 +  sed -i 's/Timeout:            100 \* time.Millisecond,/Timeout:            testTimeout,/' upstream/doh_internal_test.go
++
++  # Ten concurrent bootstrap exchanges need more than a 3x margin on riscv64.
++  # Keep the 100ms timeout itself, but allow 6x for scheduling overhead.
++  sed -i \
++    -e 's/3 is an arbitrarily/6 is an arbitrarily/' \
++    -e 's/3\*timeout/6*timeout/' \
++    upstream/upstream_internal_test.go
++
++  # Cache TTLs use whole Unix seconds, so a second boundary can turn a fresh
++  # 1000-second TTL into 999.  Normalize the cached RRSIG TTL like Answer[0].
++  sed -i \
++    -e 's/^\([[:space:]]*\)\(assert\.Equal(tb, rrsig\.String(), cached\.m\.Answer\[1\]\.String())\)$/\1cached.m.Answer[1].Header().Ttl = defaultTestTTL\n\1\2/' \
++    proxy/proxy_internal_test.go
 +}
 +
  build() {
