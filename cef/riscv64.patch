@@ -1,6 +1,6 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -173,9 +173,6 @@
+@@ -182,9 +182,6 @@
    # Fixes from Gentoo
    patch -Np1 -i ../chromium-138-nodejs-version-check.patch
  
@@ -10,42 +10,19 @@
    # Increase _FORTIFY_SOURCE level to match Arch's default flags
    patch -Np1 -i ../increase-fortify-level.patch
  
-@@ -240,6 +237,16 @@
+@@ -238,6 +235,11 @@
    # CEF: Remove libxml_visibility patch (fails with system libxml2)
    patch -Np1 -i ../cef-no-libxml-visibility-patch.patch
  
 +  patch -Np1 -i "../$pkgname-riscv64-build-support.patch"
 +  patch -Np0 -i ../swiftshader-use-llvm16.patch
 +  patch -Np1 -i ../riscv-sandbox.patch
-+
-+  # Let V8 metagen fall back to system GN instead of the bundled x86_64 binary.
-+  rm -f buildtools/linux64/gn
-+
-+  # Dawn tools only know amd64/arm64 for CIPD platform paths
-+  sed -i "/raise ValueError('Unable to determine architecture')/i\\    if platform.machine().lower() in ('riscv64', 'riscv'):\\n        return 'riscv64'" third_party/dawn/tools/python/cipd_deps.py
++  patch -Np1 -i ../chromium-158-riscv64-pdfium-store.patch
 +
    # CEF: Override clang_exe to use system clang
    echo 'clang_exe = "clang"' >>cef/tools/clang_util.py
  
-@@ -250,7 +254,8 @@
-     third_party/jdk/current/bin \
-     third_party/rust-toolchain/bin \
-     third_party/dawn/tools/golang/linux-amd64/bin \
--    third_party/dawn/tools/golang/linux-arm64/bin
-+    third_party/dawn/tools/golang/linux-arm64/bin \
-+    third_party/dawn/tools/golang/linux-riscv64/bin
- 
-   ln -s /usr/bin/node third_party/node/linux/node-linux-x64/bin/
-   ln -s /usr/bin/node third_party/node/linux/node-linux-arm64/bin/
-@@ -258,6 +263,7 @@
-   ln -s /usr/bin/rustc third_party/rust-toolchain/bin/
-   ln -s /usr/bin/go third_party/dawn/tools/golang/linux-amd64/bin/
-   ln -s /usr/bin/go third_party/dawn/tools/golang/linux-arm64/bin/
-+  ln -s /usr/bin/go third_party/dawn/tools/golang/linux-riscv64/bin/
- 
-   # remove x86_64 binary and use our own
-   rm -f third_party/gperf/cipd/bin/gperf
-@@ -395,6 +401,9 @@
+@@ -415,6 +417,9 @@
    if [[ $CARCH == "aarch64" ]]; then
      export GN_DEFINES+=' target_cpu="arm64"'
      export GN_OUT_CONFIGS="Release_GN_arm64"
@@ -55,7 +32,7 @@
    else
      export GN_OUT_CONFIGS="Release_GN_x64"
    fi
-@@ -426,8 +435,8 @@
+@@ -446,8 +451,8 @@
    # https://crbug.com/957519#c122
    CXXFLAGS=${CXXFLAGS/-Wp,-D_GLIBCXX_ASSERTIONS/}
  
@@ -66,7 +43,7 @@
      CFLAGS="${CFLAGS/-march=*([^ ]) }"
      CXXFLAGS="${CXXFLAGS/-march=*([^ ]) }"
    fi
-@@ -437,6 +446,8 @@
+@@ -466,6 +471,8 @@
  
    if [[ $CARCH == "aarch64" ]]; then
      ninja -C out/Release_GN_arm64 libcef chrome_sandbox
@@ -75,7 +52,7 @@
    else
      ninja -C out/Release_GN_x64 libcef chrome_sandbox
    fi
-@@ -444,6 +455,8 @@
+@@ -473,6 +480,8 @@
    # Build the CEF binary distribution
    if [[ $CARCH == "aarch64" ]]; then
      local _distrib_arch_flag="--arm64-build"
@@ -84,15 +61,17 @@
    else
      local _distrib_arch_flag="--x64-build"
    fi
-@@ -486,4 +499,11 @@
+@@ -515,4 +524,13 @@
    install -Dm644 ../chromium-$_chromium_ver/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE-CHROMIUM"
  }
  
 +source_riscv64=("$pkgname-riscv64-build-support.patch"
 +                swiftshader-use-llvm16.patch
-+                riscv-sandbox.patch)
++                riscv-sandbox.patch
++                chromium-158-riscv64-pdfium-store.patch)
 +sha256sums_riscv64=('4685ed9c2e251e3e24227a5512dfa8cab0b10083ac1b6a8bf4a75a681588a7a2'
 +                    '2ea949ed1d20a1745ce72f760a7d9297dc0002a747c4bd53e243c4d58ba2c7ca'
-+                    'e57082d59ec6fbfe87ba03975aee5bfb9aaef9c5546c72be9eac0fad44bdf42f')
++                    'e57082d59ec6fbfe87ba03975aee5bfb9aaef9c5546c72be9eac0fad44bdf42f'
++                    '7ceeccdb3ada4a3fcca8dc5138ef1c6fc527d46a132ade66d013505b88052b55')
 +
  # vim:set ts=2 sw=2 et:
