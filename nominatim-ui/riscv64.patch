@@ -1,0 +1,15 @@
+--- PKGBUILD
++++ PKGBUILD
+@@ -21,7 +21,11 @@
+   cd "${pkgname}-tags-v${pkgver}"
+ 
+   # You can run with the latest yarn, you just don't know it yet
+-  jq 'del(.packageManager)' package.json > temp.json && mv temp.json package.json
++  # Rolldown has no riscv64 native binding and its WASI build requires Wasm SIMD.
++  jq 'del(.packageManager) |
++      .devDependencies["vite"] = "7.3.8" |
++      .devDependencies["@sveltejs/vite-plugin-svelte"] = "6.2.4"' package.json > temp.json
++  mv temp.json package.json
+ 
+   yarn install
+ }
