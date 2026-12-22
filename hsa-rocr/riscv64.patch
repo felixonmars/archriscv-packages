@@ -1,21 +1,18 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -24,6 +24,11 @@
- _dirname="$(basename "$url")-rocm-$pkgver"/projects/rocr-runtime/
- options=(!lto)
+@@ -39,6 +39,8 @@
+ prepare() {
+   patch -d "$(basename "$url")-therock-$pkgver" -Np1 --no-backup-if-mismatch \
+     -i "$srcdir/$pkgname-stripped-symtab.patch"
++  patch -d "$(basename "$url")-therock-$pkgver" -Np1 --no-backup-if-mismatch \
++    -i "$srcdir/$pkgname-relative-dynamic-string-table.patch"
+ }
  
-+prepare() {
-+  cd "rocm-systems-rocm-$pkgver"
-+  patch -Np1 -i ../rocr-unsupport.patch
-+}
-+
  build() {
-   # Silence warnings on optional libraries with -DNDEBUG,
-   # https://github.com/RadeonOpenCompute/ROCR-Runtime/issues/89#issuecomment-613788944
-@@ -44,3 +49,6 @@
+@@ -63,3 +65,6 @@
    DESTDIR="$pkgdir" cmake --install build
    install -Dm644 "$_dirname/LICENSE.txt" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
  }
 +
-+source+=(rocr-unsupport.patch)
-+sha256sums+=('e3a4655a2cc01bdb6fb82ee26c6ede4dab31e20281fe3ab7436768859b35d4a1')
++source+=("$pkgname-relative-dynamic-string-table.patch::$url/commit/f7f4aad6975eb1e53d20cd605fce7b540603884f.patch")
++sha256sums+=('b451bf55e726aff8dc9021e9dcb84cfa92efc092cb59d571dfc8b3dae5b8ce10')
