@@ -1,0 +1,30 @@
+--- a/src/vesa.c
++++ b/src/vesa.c
+@@ -64,6 +64,27 @@
+ #endif
+ #include "compat-api.h"
+ 
++#if defined(__riscv)
++/*
++ * RISC-V has no x86 port I/O instructions.  Provide no-op helpers so this
++ * driver builds and resolves all references in the module; VESA operation
++ * still requires legacy x86 BIOS hardware.
++ */
++static __inline__ unsigned int
++inb(unsigned long port)
++{
++    (void)port;
++    return 0;
++}
++
++static __inline__ void
++outb(unsigned long port, unsigned char value)
++{
++    (void)port;
++    (void)value;
++}
++#endif
++
+ /* Mandatory functions */
+ static const OptionInfoRec * VESAAvailableOptions(int chipid, int busid);
+ static void VESAIdentify(int flags);
