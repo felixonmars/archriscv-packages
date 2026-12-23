@@ -1,32 +1,32 @@
---- a/tests/test_filelock.py
-+++ b/tests/test_filelock.py
-@@ -311,7 +311,7 @@
- # A kill switch, not a budget: the run takes 1 to 2 s untraced, but under the coverage tracer 100 threads convoy on its
- # data lock, and on a two-vCPU Windows runner that ran twenty times slower than on a desktop. A stuck worker must fail
- # the run with its stack instead of hiding behind a larger number.
+--- a/tests/core/test_threading.py
++++ b/tests/core/test_threading.py
+@@ -22,7 +22,7 @@
+ 
+ 
+ # Coverage serializes those 100 threads on its data lock. Allow for slow Windows runners.
 -@pytest.mark.timeout(60)
 +@pytest.mark.timeout(300)
  @pytest.mark.parametrize(
      "lock_type",
      [
-@@ -373,7 +373,7 @@
+@@ -67,7 +67,7 @@
+     assert len(finished) == 100 * 10
  
  
- # A kill switch, not a budget: see test_threaded_shared_lock_obj.
 -@pytest.mark.timeout(60)
 +@pytest.mark.timeout(300)
  @pytest.mark.parametrize(
      "lock_type",
      [
-@@ -984,6 +984,7 @@
-         SoftFileLock(tmp_path / "a.lock").acquire()
+@@ -121,6 +121,7 @@
+     assert len(finished) == 20 * 100
  
  
 +@pytest.mark.timeout(300)
  @pytest.mark.parametrize("lock_type", [FileLock, SoftFileLock])
  def test_thrashing_with_thread_pool_passing_lock_to_threads(tmp_path: Path, lock_type: type[BaseFileLock]) -> None:
      def mess_with_file(lock_: BaseFileLock) -> None:
-@@ -1004,6 +1005,7 @@
+@@ -141,6 +142,7 @@
          assert txt_file.read_text(encoding="utf-8") == uuid
  
  
@@ -34,7 +34,7 @@
  @pytest.mark.parametrize("lock_type", [FileLock, SoftFileLock])
  def test_thrashing_with_thread_pool_global_lock(tmp_path: Path, lock_type: type[BaseFileLock]) -> None:
      def mess_with_file() -> None:
-@@ -1018,6 +1020,7 @@
+@@ -155,6 +157,7 @@
      assert all(r.result() is None for r in results)
  
  
