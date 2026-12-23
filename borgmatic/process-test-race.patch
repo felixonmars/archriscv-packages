@@ -1,6 +1,6 @@
 --- a/tests/integration/test_execute.py
 +++ b/tests/integration/test_execute.py
-@@ -468,39 +468,43 @@
+@@ -477,40 +477,44 @@
      flexmock(module).should_receive('command_for_process').and_return('grep')
  
      process = subprocess.Popen(['grep'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -29,6 +29,7 @@
 -        (),
 -    ).and_return((other_process.stdout,))
 -    flexmock(other_process).should_call('kill').once()
+-    flexmock(module.borgmatic.descriptor).should_receive('close_process_file_descriptors').once()
 +    ) as other_process:
 +        flexmock(module).should_receive('output_buffers_for_process').with_args(process, ()).and_return(
 +            (process.stdout,),
@@ -38,6 +39,7 @@
 +            (),
 +        ).and_return((other_process.stdout,))
 +        flexmock(other_process).should_call('kill').once()
++        flexmock(module.borgmatic.descriptor).should_receive('close_process_file_descriptors').once()
  
 -    assert (
 -        tuple(
