@@ -6,40 +6,31 @@
  pkgbase=hip-runtime
 -pkgname=(hip-runtime-amd hip-runtime-nvidia)
 +pkgname=(hip-runtime-amd)
- pkgver=7.2.4
+ pkgver=10.2
  pkgrel=1
  _pkgdesc="Heterogeneous Interface for Portability"
 @@ -12,9 +12,8 @@
  license=('MIT')
  _amd_depends=('rocm-core' 'bash' 'perl' 'glibc' 'libgcc' 'numactl'
-          'mesa' 'comgr' 'rocminfo' 'rocm-llvm' 'libelf' 'rocprofiler-register')
+          'comgr' 'rocminfo' 'rocm-llvm' 'libelf' 'rocprofiler-register')
 -_nvidia_depends=('cuda')
- makedepends=('git' 'cmake' 'python' 'python-cppheaderparser'
+ makedepends=('git' 'cmake' 'python' 'python-cppheaderparser' 'rocm-llvm-static' 'mesa'
 -             "${_amd_depends[@]}" "${_nvidia_depends[@]}")
 +             "${_amd_depends[@]}")
- _tag="tag=rocm-$pkgver"
+ _tag="tag=therock-$pkgver"
+ _release="https://github.com/ROCm/rocm-systems/releases/download/therock-$pkgver"
  # HIPCC compiler wrapper
- _hipcc='https://github.com/ROCm/llvm-project'
-@@ -26,6 +25,14 @@
- 
+@@ -40,6 +39,9 @@
  options=(!lto)
  
-+prepare() {
-+  cd "$srcdir/$_projectBaseDir/clr"
+ prepare() {
++  patch -Np1 -d "$srcdir/clr" -i "$srcdir/$pkgbase-clr-riscv-hard-float.patch"
++  patch -Np1 -d "$srcdir/clr" -i "$srcdir/$pkgbase-clr-riscv-currentStackPtr.patch"
 +
-+  patch -Np1 -i "$srcdir/$pkgbase-clr-riscv-hard-float.patch"
-+  patch -Np1 -i "$srcdir/$pkgbase-clr-riscv-fence.patch"
-+  patch -Np1 -i "$srcdir/$pkgbase-clr-riscv-currentStackPtr.patch"
-+}
-+
- build() {
-   local hipcc_common_args=(
-     -Wno-dev
-@@ -54,50 +61,26 @@
-     -DHIP_CATCH_TEST=0
-     -DCLR_BUILD_HIP=ON
-     -DCLR_BUILD_OCL=OFF
-+    -D__HIP_ENABLE_PCH=OFF
+   # clr installed include dir in bulk, so we need to exclude the *.orig file
+   patch -Np2 --no-backup-if-mismatch -i "$srcdir/$pkgbase-no-host-noinline.patch"
+   # The ROCr part goes to hsa-rocr
+@@ -79,31 +81,6 @@
    )
    cmake "${hip_amd_args[@]}"
    cmake --build build-amd
@@ -54,14 +45,14 @@
 -
 -  local hip_nvidia_args=(
 -    -Wno-dev
--    -S "$srcdir/$_projectBaseDir/clr"
+-    -S "$srcdir/clr"
 -    -B build-nvidia
 -    -DCMAKE_BUILD_TYPE=None
 -    -DCMAKE_INSTALL_PREFIX=/usr
 -    -DHIP_PLATFORM=nvidia
--    -DHIP_COMMON_DIR="$srcdir/$_projectBaseDir/hip"
+-    -DHIP_COMMON_DIR="$srcdir/hip"
 -    -DHIPCC_BIN_DIR="$srcdir/build-nvidia-hipcc"
--    -DHIPNV_DIR="$srcdir/$_projectBaseDir/hipother/hipnv"
+-    -DHIPNV_DIR="$srcdir/hipother/hipnv"
 -    -DHIP_CATCH_TEST=0
 -    -DCLR_BUILD_HIP=ON
 -    -DCLR_BUILD_OCL=OFF
@@ -71,27 +62,25 @@
  }
  
  package_hip-runtime-amd() {
-   pkgdesc="$_pkgdesc (AMD runtime)"
+@@ -111,7 +88,6 @@
    depends=("${_amd_depends[@]}")
--  optdepends=('inetutils: Print hostname in hipconfig'
--              'cuda: Cross compile for nvidia')
-+  optdepends=('inetutils: Print hostname in hipconfig')
+   # libamdhip64 loads libGL with dlopen for OpenGL interop
+   optdepends=('inetutils: Print hostname in hipconfig'
+-              'cuda: Cross compile for nvidia'
+               'mesa: OpenGL interop')
    replaces=("hip")
    provides=("hip=${pkgver}")
-   DESTDIR="$pkgdir" cmake --install build-amd
-   install -Dm644 "$srcdir/$_projectBaseDir/hip/LICENSE.md" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+@@ -119,9 +95,7 @@
+   install -Dm644 "$srcdir/hip/LICENSE.md" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
  }
  
 -package_hip-runtime-nvidia() {
 -  pkgdesc="$_pkgdesc (Nvidia runtime)"
 -  depends=("${_nvidia_depends[@]}")
 -  DESTDIR="$pkgdir" cmake --install build-nvidia
--  install -Dm644 "$srcdir/$_projectBaseDir/hip/LICENSE.md" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+-  install -Dm644 "$srcdir/hip/LICENSE.md" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 -}
-+
 +source+=("$pkgbase-clr-riscv-hard-float.patch"
-+         "$pkgbase-clr-riscv-fence.patch"
 +         "$pkgbase-clr-riscv-currentStackPtr.patch")
 +sha256sums+=('88c1531459b25e7c8903ef13c81e6f1ec72fcce5dfeac5af657db3fc2f200086'
-+             '43c51d3eab8b27c561d8b70aa9e1afe5f32edbc9bd2a8bad651586c8d457cf89'
 +             '667d8cbddb62b2f85c855967b97f9bac5bf720a1d08018002608a740488a0bc7')
