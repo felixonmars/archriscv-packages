@@ -39,6 +39,11 @@ https://github.com/v8/v8/commit/8521e2e77535a5c255d15ff8deb459fc7260c54d
 Hold the retried 409 stream until abort to let React finish the update.
 https://github.com/QwenLM/qwen-code/pull/21324
 
+Keep the Git branch assertions independent of the installed Git version: Arch's
+packaging rewrites them for Git 2.98, while clean chroot builders still provide
+Git 2.56. Accept either snapshot failure text and compare `@{push}` with the
+destination resolved by Git itself.
+
 --- a/packages/cli/src/ui/components/SessionPreview.test.tsx
 +++ b/packages/cli/src/ui/components/SessionPreview.test.tsx
 @@ -105,9 +105,11 @@
@@ -1210,3 +1215,74 @@ https://github.com/QwenLM/qwen-code/pull/21324
      expect(
        resolve(`shiki/${subpath}`, '/repo/client/code-highlighter.ts'),
      ).toBeUndefined();
+--- a/packages/cli/src/serve/routes/workspace-git-branches.test.ts
++++ b/packages/cli/src/serve/routes/workspace-git-branches.test.ts
+@@ -282,10 +282,10 @@
+     expect(JSON.stringify(response.body)).toContain('<workspace>');
+   });
+ 
+-  it('rejects a commit --all when write-tree cannot snapshot the index', async () => {
++  it('rejects a commit --all when the index cannot be snapshotted', async () => {
+     const dir = makeRepo();
+     fs.writeFileSync(path.join(dir, 'b.txt'), 'two\n');
+-    // Wedge the index lock so `write-tree` fails before `add -A` runs.
++    // A locked index fails write-tree or add -A depending on Git's internals.
+     fs.writeFileSync(path.join(dir, '.git', 'index.lock'), '');
+ 
+     const response = await request(appWithWorkspace(dir))
+@@ -295,14 +295,14 @@
+     expect(response.status).toBe(500);
+     const body = JSON.stringify(response.body);
+     expect(body).not.toContain(dir);
+-    expect(body).toContain('failed to snapshot index');
++    expect(body).toMatch(/failed to snapshot index|index\.lock/);
+   });
+ 
+   it('does not leak the git root when the workspace is a sub-directory', async () => {
+     const dir = makeRepo();
+     const sub = path.join(dir, 'packages', 'app');
+     fs.mkdirSync(sub, { recursive: true });
+-    // Wedge the index lock so write-tree fails.
++    // Lock the index while Git snapshots or stages the changes.
+     fs.writeFileSync(path.join(dir, '.git', 'index.lock'), '');
+ 
+     const response = await request(appWithWorkspace(sub))
+@@ -312,7 +312,7 @@
+     expect(response.status).toBe(500);
+     const body = JSON.stringify(response.body);
+     expect(body).not.toContain(dir);
+-    expect(body).toContain('failed to snapshot index');
++    expect(body).toMatch(/failed to snapshot index|index\.lock/);
+   });
+ 
+   it('classifies a pull with no tracking information as no_upstream', async () => {
+--- a/packages/core/src/utils/git-branches.test.ts
++++ b/packages/core/src/utils/git-branches.test.ts
+@@ -480,13 +480,23 @@
+     git(dir, 'fetch', '-q', 'upstream');
+ 
+     const env = hermeticEnv();
+-    // Under the default `push.default=simple`, git refuses to resolve
+-    // `@{push}` in a triangular repo even though a plain `git push`
+-    // succeeds — the listing names no push destination.
++    // Whether Git resolves `@{push}` for this triangular workflow depends on
++    // its version; match the destination Git itself reports.
++    let simplePushTarget: string | undefined;
++    try {
++      simplePushTarget = git(
++        dir,
++        'rev-parse',
++        '--abbrev-ref',
++        'master@{push}',
++      ).trim();
++    } catch {
++      // Git declines to name @{push} under push.default=simple.
++    }
+     const simpleHead = await localBranch(dir, env);
+     expect(simpleHead?.upstream).toBe('upstream/master');
+     expect(simpleHead?.behind).toBe(1);
+-    expect(simpleHead?.pushTarget).toBeUndefined();
++    expect(simpleHead?.pushTarget).toBe(simplePushTarget);
+ 
+     // With a resolvable push.default the push-side counts come through.
+     git(dir, 'config', 'push.default', 'current');
