@@ -10,7 +10,20 @@
          # Same for clang: without this comgr links the static clangBasic,
          # clangDriver, ... instead of libclang-cpp.so. AOMP sets it too.
          -D CLANG_LINK_CLANG_DYLIB=ON
-@@ -400,3 +403,6 @@
+@@ -358,9 +361,10 @@
+ package_rocm-flang() {
+     pkgdesc='Radeon Open Compute - Fortran compiler'
+     license=('Apache-2.0 WITH LLVM-exception')
+-    # flang links libMLIR.so, hence rocm-mlir-libs, and libquadmath for REAL(16).
++    # flang links libMLIR.so, hence rocm-mlir-libs. riscv64 GCC does not
++    # build libquadmath because __float128 is unsupported.
+     depends=("rocm-llvm=$epoch:$pkgver-$pkgrel" 'rocm-llvm-libs' 'rocm-mlir-libs'
+-             'glibc' 'libgcc' 'libquadmath' 'libstdc++')
++             'glibc' 'libgcc' 'libstdc++')
+     optdepends=('rocm-openmp: OpenMP GPU offloading from Fortran')
+ 
+     install -d "$pkgdir/opt/rocm/lib/llvm/include"
+@@ -400,3 +404,6 @@
      cd "$pkgbase/amd/comgr"
      install -Dm644 LICENSE.txt "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
  }
