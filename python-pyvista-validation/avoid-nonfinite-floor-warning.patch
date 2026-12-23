@@ -1,0 +1,17 @@
+--- a/pyvista_validation/check.py
++++ b/pyvista_validation/check.py
+@@ -433,6 +433,14 @@
+     array_ = array if isinstance(array, np.ndarray) else _cast_to_numpy(array)
+     if strict:
+         check_subdtype(array_, np.integer, name=name)
++    elif array_.dtype.kind == 'f':
++        finite = np.isfinite(array_)
++        # NumPy can spuriously warn when flooring non-finite values.
++        if not np.all(np.isinf(array_) | finite) or not np.array_equal(
++            array_[finite], np.floor(array_[finite])
++        ):
++            msg = f'{name} must have integer-like values.'
++            raise ValueError(msg)
+     elif not np.array_equal(array_, np.floor(array_)):
+         msg = f'{name} must have integer-like values.'
+         raise ValueError(msg)
