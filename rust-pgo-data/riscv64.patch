@@ -1,0 +1,24 @@
+--- PKGBUILD
++++ PKGBUILD
+@@ -138,7 +138,11 @@
+ 
+   python ./x.py build sysroot -j "$(nproc)"
+ 
+-  local host_tuple=$CARCH-unknown-linux-gnu
++  local host_tuple
++  case $CARCH in
++    riscv64) host_tuple=riscv64gc-unknown-linux-gnu ;;
++    *) host_tuple=$CARCH-unknown-linux-gnu ;;
++  esac
+ 
+   # Building cargo is our workload for profiling
+   local profraw=$PWD/build/profraw stage2=$PWD/build/$host_tuple/stage2
+@@ -155,4 +159,8 @@
+     rustc-$pkgver-src/{COPYRIGHT,LICENSE-MIT}
+ }
+ 
++makedepends_riscv64+=(aarch64-linux-gnu-gcc aarch64-linux-gnu-glibc musl-aarch64)
++source_riscv64=(bootstrap.riscv64.toml)
++b2sums_riscv64[0]='f66d3e6e6171f35bdc4427487b3b8e94ce5b13c1abe342be43dc1cb6b4751fa29d5628ac2ee8419ad37cfe73eec2d3ef7144885a0087101d73a965a9ee7ab460'
++
+ # vim:set sw=2 sts=-1 et:
