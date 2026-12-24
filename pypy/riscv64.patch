@@ -1,6 +1,6 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -23,12 +23,18 @@
+@@ -23,6 +23,10 @@
    # Fix SSL bindings for the API changes in OpenSSL 4.
    # https://github.com/pypy/pypy/pull/5489
    patch -Np1 -i ../pypy-openssl-4.patch
@@ -11,16 +11,7 @@
  }
  
  build() {
-   cd pypy2.7-v${pkgver}-src/pypy/goal
- 
--  pypy ../../rpython/bin/rpython -Ojit --shared targetpypystandalone
-+  # Work around the 7.3.21 bootstrap PyPy JIT crash while translating on riscv64.
-+  # This only disables the bootstrap interpreter JIT; -Ojit still builds a JIT target.
-+  pypy --jit off ../../rpython/bin/rpython -Ojit --shared targetpypystandalone
- 
-   # Compile binary modules
-   PYTHONPATH=../.. ./pypy-c ../../lib_pypy/pypy_tools/build_cffi_imports.py
-@@ -59,4 +65,7 @@
+@@ -59,4 +63,7 @@
    install -Dm644 LICENSE "${pkgdir}"/opt/pypy/LICENSE
    install -Dm644 LICENSE "${pkgdir}"/usr/share/licenses/pypy/LICENSE
  }
