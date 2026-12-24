@@ -1,0 +1,14 @@
+--- a/tests/legacy_poke_arg.sh
++++ b/tests/legacy_poke_arg.sh
+@@ -37,6 +37,11 @@
+ 		STRACE="$helper $STRACE"
+ 		;;
+ 	no_getsi_*)
++		# The legacy API is broken on riscv64 with kernel 6.11+
++		# The same change was also backported into the 6.6 stable tree
++		# https://github.com/strace/strace/issues/315
++		[ "$STRACE_ARCH" != riscv64 ] ||
++			require_max_kernel_version_or_skip 6.6.49
+ 		NAME="${NAME#no_getsi_}"
+ 		$STRACE -d -enone / > /dev/null 2> "$LOG" ||:
+ 		if grep -qx "[^:]*strace: PTRACE_GET_SYSCALL_INFO works" "$LOG"; then
