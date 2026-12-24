@@ -1,0 +1,54 @@
+--- a/goffice/math/go-ryu.c
++++ b/goffice/math/go-ryu.c
+@@ -3,6 +3,7 @@
+ #define bool _Bool
+ 
+ #include "go-ryu.h"
++#include <float.h>
+ #include <inttypes.h>
+ 
+ // File common.h imported from ryu
+@@ -1902,7 +1903,12 @@
+   // confusing if they aren't 0s.
+   bits &= (ONE << 80) - 1;
+ #endif
++#if LDBL_MANT_DIG == 113 && LDBL_MAX_EXP == 16384
++  // IEEE binary128 has an implicit leading significand bit.
++  return go_ryu_generic_binary_to_decimal(bits, LDBL_MANT_DIG - 1, LONG_DOUBLE_EXPONENT_BITS, false, ties_away);
++#else
+   return go_ryu_generic_binary_to_decimal(bits, LONG_DOUBLE_MANTISSA_BITS, LONG_DOUBLE_EXPONENT_BITS, true, ties_away);
++#endif
+ }
+ 
+ static struct floating_decimal_128 go_ryu_generic_binary_to_decimal(
+--- a/tests/test-dtoa.c
++++ b/tests/test-dtoa.c
+@@ -1490,9 +1490,10 @@
+ 	nx = strlen (xd);
+ 
+ 	// A tie needs a final 5 and a shortest length of nx-1 digits,
+-	// that is, nothing with nx-2 digits may read back.  (Longer
+-	// expansions than 30 digits cannot be ties.)
+-	if (nx >= 3 && nx <= 30 && xd[nx - 1] == '5') {
++	// that is, nothing with nx-2 digits may read back.  Binary128
++	// round-tripping can need up to 36 decimal digits, so allow the
++	// final 5 at digit 37.
++	if (nx >= 3 && nx <= 37 && xd[nx - 1] == '5') {
+ 		char *s[4];
+ 		for (int i = 0; i < 4; i++)
+ 			s[i] = neighbour (d < 0, xd, xe,
+@@ -1546,10 +1547,13 @@
+ 	// Last kept digit odd: both go up
+ 	test1d ("!g", 16.0000457763671875, "16.000045776367188");
+ 	test1d ("!^g", 16.0000457763671875, "16.000045776367188");
+-#ifdef GOFFICE_WITH_LONG_DOUBLE
++#if defined(GOFFICE_WITH_LONG_DOUBLE) && LDBL_MANT_DIG == 64
+ 	// 16 + 2^-19 = 16.0000019073486328125
+ 	test1ld ("!Lg", 16.0000019073486328125L, "16.000001907348632812");
+ 	test1ld ("!^Lg", 16.0000019073486328125L, "16.000001907348632813");
++#elif defined(GOFFICE_WITH_LONG_DOUBLE) && LDBL_MANT_DIG == 113 && LDBL_MAX_EXP == 16384
++	test1ld ("!Lg", 16.0000019073486328125L, "16.0000019073486328125");
++	test1ld ("!^Lg", 16.0000019073486328125L, "16.0000019073486328125");
+ #endif
+ 
+ 	for (int i = 0; i < 200000; i++) {
