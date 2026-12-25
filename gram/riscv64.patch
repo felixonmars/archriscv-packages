@@ -1,6 +1,6 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -62,6 +62,9 @@
+@@ -62,7 +62,12 @@
  
  prepare() {
  	_srcenv
@@ -8,9 +8,12 @@
 +	patch -Np1 -d ../minidump-writer-0.12.0 -i "$srcdir/minidump-writer-riscv64.patch"
 +	cargo update -p crash-context -p minidump-common -p minidump-writer
  	cargo fetch --locked --target host-tuple
++	# rav1d enables an unstable RISC-V detector even though gram disables its asm feature.
++	patch -Np1 -d "$CARGO_HOME"/git/checkouts/rav1d-*/*/ -i "$srcdir/rav1d-riscv64.patch"
  	export DO_STARTUP_NOTIFY="true"
  	export APP_ICON="gram"
-@@ -101,3 +104,12 @@
+ 	export APP_NAME="Gram"
+@@ -101,3 +106,14 @@
  	install -Dm0644 app-icon@2x.png "$pkgdir/usr/share/icons/hicolor/512x512@2/apps/$pkgname.png"
  	install -Dm0644 app.liten.Gram.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/$pkgname.svg"
  }
@@ -18,8 +21,10 @@
 +source+=("minidump-common-0.26.1.tar.gz::https://static.crates.io/crates/minidump-common/minidump-common-0.26.1.crate"
 +         "minidump-writer-0.12.0.tar.gz::https://static.crates.io/crates/minidump-writer/minidump-writer-0.12.0.crate"
 +         "minidump-writer-riscv64.patch::https://github.com/hack3ric/minidump-writer/commit/da548e48906a4fd497d7d08a30757a37221004cb.patch"
-+         minidump-riscv64.patch)
++         minidump-riscv64.patch
++         rav1d-riscv64.patch)
 +sha256sums+=('2e16d10087ae9e375bad7a40e8ef5504bc08e808ccc6019067ff9de42a84570f'
 +             '48ef5778fc71c10d6bac1ec6b971ba0cc4b67cd8f3f0f7689dfdaab75884082f'
 +             '2cca10db2f4260c7cffc7b8b37624cb26ee37b8400ecc4c1a4a605bb980850f4'
-+             'ef17fcfca990381a398526da282cf8eb31be1966bf9b1d69f87b72891a16dd3b')
++             'ef17fcfca990381a398526da282cf8eb31be1966bf9b1d69f87b72891a16dd3b'
++             '000faf5179e1a005e7a2dd54ec24167c912030351fce5e9b9078c5cd041b0967')
