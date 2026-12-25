@@ -1,14 +1,15 @@
-Adapt Firecracker PR #5227 to v1.18.0 with APLIC pulses and eventfd devices.
+Adapt Firecracker PR #5227 to v1.19.0 with APLIC pulses and eventfd devices.
 https://github.com/firecracker-microvm/firecracker/pull/5227
+https://github.com/firecracker-microvm/firecracker/tree/v1.19.0
 Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
 
 --- /dev/null
 +++ b/docs/riscv64.md
-@@ -0,0 +1,40 @@
+@@ -0,0 +1,53 @@
 +# Experimental RISC-V support
 +
 +This port adapts the RISC-V backend proposed in Firecracker PR #5227
-+(commit `910b4f40b3367f720d6508fbad8a89bd968e7078`) to the 1.18 VM and device APIs.
++(commit `910b4f40b3367f720d6508fbad8a89bd968e7078`) to the 1.19 VM and device APIs.
 +
 +The host must provide RV64 KVM virtualization and the KVM RISC-V AIA device.
 +An ordinary RISC-V machine without the hypervisor extension cannot run microVMs
@@ -22,6 +23,16 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
 +memory, UART, AIA, initramfs, and VirtIO MMIO devices. Secondary harts start via
 +KVM's SBI implementation.
 +
++The fixed DRAM window caps guest memory at 1022 GiB. `arch_memory_regions`
++returns `GuestMemoryTooLarge` above `MAX_GUEST_MEM_SIZE`, and machine
++configuration requires a checked MiB-to-byte conversion before enforcing that
++limit.
++
++On 1.19, KVM and AIA setup uses immutable shared VM and vCPU access, with the
++AIA handle retained in a `OnceLock`. RISC-V has no deferred guest-clock state,
++so deferred-clock snapshot hooks are no-ops and `restore_clock` succeeds without
++changing KVM state.
++
 +Device eventfds are serviced by the VMM event loop, which pulses each APLIC
 +line with `KVM_IRQ_LINE`. RISC-V KVM's IRQFD in-atomic path asserts a wired
 +line without deasserting it; connecting edge-triggered APLIC sources directly
@@ -30,11 +41,14 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
 +The device tree also supplies fresh host-generated entropy at each boot.
 +
 +The initial port uses VirtIO MMIO, not PCI. Snapshot save/restore, CPU register
-+modifiers, CPU-configuration dumps, SMT, VMGenID, and VMClock are not implemented.
-+Nitro Enclave boot is rejected: its EIF format and guest memory map only define
-+x86_64 and aarch64. Ordinary RISC-V KVM microVMs use the backend described above.
-+Unsupported snapshot and CPU-configuration operations return errors rather
-+than panicking. Architecture-independent KVM capability templates are accepted.
++modifiers, CPU-configuration dumps, SMT, VMGenID, VMClock, and `SendCtrlAltDel`
++are not implemented. Nitro Enclave boot is rejected: its EIF format and guest
++memory map only define x86_64 and aarch64. Ordinary RISC-V KVM microVMs use the
++backend described above. Snapshot operations fail early: `can_snapshot` and
++`save_state` return `NotAllowed` before collecting device or KVM state, restore
++reports `KvmVmError::SnapshotUnsupported`, and vCPU save/restore and CPU dump
++operations return `UnsupportedOperation`. Architecture-independent KVM
++capability templates are accepted.
 +
 +The seccomp compiler recognizes the RISC-V audit architecture. As with upstream's
 +other GNU-libc targets, the GNU build uses the upstream empty fallback policy
@@ -47,7 +61,7 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
 +guest execution.
 --- a/src/firecracker/src/api_server/mod.rs
 +++ b/src/firecracker/src/api_server/mod.rs
-@@ -240,6 +240,9 @@
+@@ -242,6 +242,9 @@
          ]
      }"#;
  
@@ -57,31 +71,102 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
      #[test]
      fn test_serve_vmm_action_request() {
          let to_vmm_fd = EventFd::new(libc::EFD_NONBLOCK).unwrap();
+--- a/src/firecracker/src/api_server/parsed_request.rs
++++ b/src/firecracker/src/api_server/parsed_request.rs
+@@ -1098,7 +1098,7 @@
+         let req = connection.pop_parsed_request().unwrap();
+         #[cfg(target_arch = "x86_64")]
+         ParsedRequest::try_from(&req).unwrap();
+-        #[cfg(target_arch = "aarch64")]
++        #[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
+         ParsedRequest::try_from(&req).unwrap_err();
+     }
+ 
 --- a/src/firecracker/src/api_server/request/actions.rs
 +++ b/src/firecracker/src/api_server/request/actions.rs
-@@ -7,7 +7,7 @@
+@@ -6,6 +6,8 @@
+ use vmm::rpc_interface::VmmAction;
  
  use super::super::parsed_request::{ParsedRequest, RequestError};
++#[cfg(target_arch = "riscv64")]
++use super::super::StatusCode;
  use super::Body;
--#[cfg(target_arch = "aarch64")]
-+#[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
- use super::StatusCode;
  
  // The names of the members from this enum must precisely correspond (as a string) to the possible
-@@ -45,6 +45,13 @@
-                 "SendCtrlAltDel does not supported on aarch64.".to_string(),
-             ));
- 
-+            // SendCtrlAltDel not supported on riscv64.
+@@ -35,7 +37,19 @@
+     match action_body.action_type {
+         ActionType::FlushMetrics => Ok(ParsedRequest::new_sync(VmmAction::FlushMetrics)),
+         ActionType::InstanceStart => Ok(ParsedRequest::new_sync(VmmAction::StartMicroVm)),
+-        ActionType::SendCtrlAltDel => Ok(ParsedRequest::new_sync(VmmAction::SendCtrlAltDel)),
++        ActionType::SendCtrlAltDel => {
++            #[cfg(not(target_arch = "riscv64"))]
++            {
++                Ok(ParsedRequest::new_sync(VmmAction::SendCtrlAltDel))
++            }
 +            #[cfg(target_arch = "riscv64")]
-+            return Err(RequestError::Generic(
-+                StatusCode::BadRequest,
-+                "SendCtrlAltDel is not supported on riscv64.".to_string(),
++            {
++                Err(RequestError::Generic(
++                    StatusCode::BadRequest,
++                    "SendCtrlAltDel is not supported on riscv64.".to_string(),
++                ))
++            }
++        }
+     }
+ }
+ 
+@@ -62,9 +76,17 @@
+                 "action_type": "SendCtrlAltDel"
+             }"#;
+ 
++            #[cfg(not(target_arch = "riscv64"))]
+             let req: ParsedRequest = ParsedRequest::new_sync(VmmAction::SendCtrlAltDel);
+             let result = parse_put_actions(&Body::new(json));
++            #[cfg(not(target_arch = "riscv64"))]
+             assert_eq!(result.unwrap(), req);
++            #[cfg(target_arch = "riscv64")]
++            assert!(matches!(
++                result,
++                Err(RequestError::Generic(StatusCode::BadRequest, message))
++                    if message == "SendCtrlAltDel is not supported on riscv64."
 +            ));
-+
-             #[cfg(target_arch = "x86_64")]
-             Ok(ParsedRequest::new_sync(VmmAction::SendCtrlAltDel))
          }
+ 
+         {
+--- a/src/firecracker/src/api_server/request/machine_configuration.rs
++++ b/src/firecracker/src/api_server/request/machine_configuration.rs
+@@ -180,7 +180,8 @@
+             VmmAction::UpdateMachineConfiguration(expected_config)
+         );
+ 
+-        // 4. Test that applying a CPU template is successful on x86_64 while on aarch64, it is not.
++        // 4. Test that applying a CPU template succeeds on x86_64 but is rejected on aarch64 and
++        // riscv64.
+         let body = r#"{
+             "vcpu_count": 8,
+             "mem_size_mib": 1024,
+@@ -207,7 +208,7 @@
+                 VmmAction::UpdateMachineConfiguration(expected_config)
+             );
+         }
+-        #[cfg(target_arch = "aarch64")]
++        #[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
+         {
+             parse_put_machine_config(&Body::new(body)).unwrap_err();
+         }
+@@ -256,11 +257,11 @@
+         }"#;
+         parse_patch_machine_config(&Body::new(body)).unwrap();
+ 
+-        // On aarch64, CPU template is also not patch compatible.
++        // CPU templates are not patch compatible on aarch64 or riscv64.
+         let body = r#"{
+             "cpu_template": "T2"
+         }"#;
+-        #[cfg(target_arch = "aarch64")]
++        #[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
+         parse_patch_machine_config(&Body::new(body)).unwrap_err();
+         #[cfg(target_arch = "x86_64")]
+         parse_patch_machine_config(&Body::new(body)).unwrap();
 --- a/src/seccompiler/src/bin.rs
 +++ b/src/seccompiler/src/bin.rs
 @@ -13,7 +13,7 @@
@@ -105,7 +190,7 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
  /// Kill the thread
 --- a/src/seccompiler/src/types.rs
 +++ b/src/seccompiler/src/types.rs
-@@ -169,6 +169,7 @@
+@@ -189,6 +189,7 @@
  pub enum TargetArch {
      X86_64,
      Aarch64,
@@ -113,7 +198,7 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
  }
  
  impl TargetArch {
-@@ -176,6 +177,7 @@
+@@ -196,6 +197,7 @@
          match self {
              TargetArch::X86_64 => SCMP_ARCH_X86_64,
              TargetArch::Aarch64 => SCMP_ARCH_AARCH64,
@@ -121,7 +206,7 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
          }
      }
  }
-@@ -186,7 +188,26 @@
+@@ -206,6 +208,7 @@
          match s.to_lowercase().as_str() {
              "x86_64" => Ok(TargetArch::X86_64),
              "aarch64" => Ok(TargetArch::Aarch64),
@@ -129,14 +214,20 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
              _ => Err(s.to_string()),
          }
      }
- }
-+
-+#[cfg(test)]
-+mod tests {
-+    use super::*;
-+
+@@ -215,6 +218,27 @@
+ mod tests {
+     use super::*;
+ 
 +    #[test]
-+    fn riscv64_target_uses_riscv_seccomp_architecture() {
++    fn test_target_arch() {
++        assert_eq!(
++            TargetArch::from_str("x86_64").unwrap().to_scmp_type(),
++            SCMP_ARCH_X86_64
++        );
++        assert_eq!(
++            TargetArch::from_str("aarch64").unwrap().to_scmp_type(),
++            SCMP_ARCH_AARCH64
++        );
 +        assert_eq!(
 +            TargetArch::from_str("riscv64").unwrap().to_scmp_type(),
 +            SCMP_ARCH_RISCV64
@@ -147,10 +238,13 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
 +        );
 +        assert!(TargetArch::from_str("riscv32").is_err());
 +    }
-+}
++
+     fn condition(op: SeccompCmpOp, val_len: SeccompCmpArgLen) -> SeccompCondition {
+         SeccompCondition {
+             index: 2,
 --- a/src/vmm/Cargo.toml
 +++ b/src/vmm/Cargo.toml
-@@ -60,7 +60,7 @@
+@@ -61,7 +61,7 @@
  vmm-sys-util = { version = "0.15.0", features = ["with-serde"] }
  zerocopy = { version = "0.8.50" }
  
@@ -162,7 +256,7 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
 --- a/src/vmm/src/arch/mod.rs
 +++ b/src/vmm/src/arch/mod.rs
 @@ -26,6 +26,22 @@
-     initrd_load_addr, layout::*, load_kernel,
+     get_kernel_start, initrd_load_addr, layout::*, load_kernel,
  };
  
 +/// Module for riscv64 related functionality.
@@ -177,8 +271,8 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
 +pub use riscv64::vm::{KvmVm, KvmVmError, VmState};
 +#[cfg(target_arch = "riscv64")]
 +pub use riscv64::{
-+    ConfigurationError, arch_memory_regions, configure_system_for_boot, get_kernel_start,
-+    initrd_load_addr, layout::*, load_kernel,
++    ConfigurationError, MAX_GUEST_MEM_SIZE, arch_memory_regions, configure_system_for_boot,
++    get_kernel_start, initrd_load_addr, layout::*, load_kernel,
 +};
 +
  /// Module for x86_64 related functionality.
@@ -1169,7 +1263,7 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
 +pub const PAST_64BITS_MMIO_SIZE: u64 = (2048 << 30) - FIRST_ADDR_PAST_64BITS_MMIO;
 --- /dev/null
 +++ b/src/vmm/src/arch/riscv64/mod.rs
-@@ -0,0 +1,245 @@
+@@ -0,0 +1,249 @@
 +// Copyright © 2025 Computing Systems Laboratory (CSLab), ECE, NTUA. All rights reserved.
 +//
 +// Copyright 2025 Amazon.com, Inc. or its affiliates. All Rights Reserved.
@@ -1189,7 +1283,6 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
 +/// Architecture specific VM state code.
 +pub mod vm;
 +
-+use std::cmp::min;
 +use std::fs::File;
 +
 +use linux_loader::loader::pe::PE as Loader;
@@ -1201,10 +1294,12 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
 +use crate::cpu_config::riscv64::custom_cpu_template::CustomCpuTemplate;
 +use crate::device_manager::DeviceManager;
 +use crate::initrd::InitrdConfig;
-+use crate::vstate::memory::{Address, Bytes, GuestAddress, GuestMemoryMmap, GuestRegionType};
++use crate::vstate::memory::{
++    Address, Bytes, GuestAddress, GuestMemoryMmap, GuestRegionType, MemoryError,
++};
 +use crate::vstate::vcpu::KvmVcpuError;
 +use crate::vstate::vm::KvmVm;
-+use crate::{Kvm, Vcpu, VcpuConfig, logger};
++use crate::{Kvm, Vcpu, VcpuConfig};
 +
 +/// Errors thrown while configuring riscv64 system.
 +#[derive(Debug, thiserror::Error, displaydoc::Display)]
@@ -1230,23 +1325,18 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
 +/// The size of the memory area reserved for MMIO devices.
 +pub const MMIO_MEM_SIZE: u64 = layout::DRAM_MEM_START - layout::MAPPED_IO_START; //>> 1GB
 +
++/// Largest guest memory size the fixed DRAM window can hold.
++pub const MAX_GUEST_MEM_SIZE: usize = layout::DRAM_MEM_MAX_SIZE;
++
 +/// Returns a Vec of the valid memory addresses for riscv64.
 +/// See [`layout`](layout) module for a drawing of the specific memory model for this platform.
-+///
-+pub fn arch_memory_regions(size: usize) -> Vec<(GuestAddress, usize)> {
++pub fn arch_memory_regions(size: usize) -> Result<Vec<(GuestAddress, usize)>, MemoryError> {
 +    assert!(size > 0, "Attempt to allocate guest memory of length 0");
-+    let dram_size = min(size, layout::DRAM_MEM_MAX_SIZE);
-+
-+    if dram_size != size {
-+        logger::warn!(
-+            "Requested memory size {} exceeds architectural maximum (1022GiB). Size has \
-+             been truncated to {}",
-+            size,
-+            dram_size
-+        );
++    if size > MAX_GUEST_MEM_SIZE {
++        return Err(MemoryError::GuestMemoryTooLarge(size, MAX_GUEST_MEM_SIZE));
 +    }
 +
-+    vec![(GuestAddress(layout::DRAM_MEM_START), dram_size)]
++    Ok(vec![(GuestAddress(layout::DRAM_MEM_START), size)])
 +}
 +
 +/// Configures the system for booting Linux.
@@ -1370,13 +1460,21 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
 +
 +    #[test]
 +    fn memory_layout_keeps_kernel_above_device_tree() {
-+        let regions = arch_memory_regions(8 << 20);
++        let regions = arch_memory_regions(8 << 20).unwrap();
 +        assert_eq!(
 +            regions,
 +            vec![(GuestAddress(layout::DRAM_MEM_START), 8 << 20)]
 +        );
 +        assert_eq!(get_kernel_start() % (2 << 20), 0);
 +        assert!(get_fdt_addr() + layout::FDT_MAX_SIZE as u64 <= get_kernel_start());
++    }
++
++    #[test]
++    fn rejects_oversized_guest_memory() {
++        assert!(matches!(
++            arch_memory_regions(MAX_GUEST_MEM_SIZE + 1),
++            Err(MemoryError::GuestMemoryTooLarge(..))
++        ));
 +    }
 +
 +    #[test]
@@ -1546,7 +1644,7 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
 +pub(crate) use riscv64_reg_isa_ext;
 --- /dev/null
 +++ b/src/vmm/src/arch/riscv64/vcpu.rs
-@@ -0,0 +1,206 @@
+@@ -0,0 +1,217 @@
 +// Copyright © 2025 Computing Systems Laboratory (CSLab), ECE, NTUA. All rights reserved.
 +//
 +// Copyright 2025 Amazon.com, Inc. or its affiliates. All Rights Reserved.
@@ -1728,6 +1826,11 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
 +        Err(KvmVcpuError::UnsupportedOperation)
 +    }
 +
++    /// RISC-V has no deferred guest clock state to restore.
++    pub fn restore_clock(&self, _: &ClockRestore) -> Result<(), KvmVcpuError> {
++        Ok(())
++    }
++
 +    /// Dumps CPU configuration. Unimplemented.
 +    pub fn dump_cpu_config(&self) -> Result<CpuConfiguration, KvmVcpuError> {
 +        Err(KvmVcpuError::UnsupportedOperation)
@@ -1753,16 +1856,22 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
 +    /// vCPU registers.
 +    pub regs: Riscv64RegisterVec,
 +}
++
++/// What a paused RISC-V vCPU needs to restore its guest clock.
++pub type ClockRestore = ();
++
++/// What a RISC-V vCPU reports once its guest clock is restored.
++pub type ClockRestored = ();
 --- /dev/null
 +++ b/src/vmm/src/arch/riscv64/vm.rs
-@@ -0,0 +1,119 @@
+@@ -0,0 +1,137 @@
 +// Copyright © 2025 Computing Systems Laboratory (CSLab), ECE, NTUA. All rights reserved.
 +//
 +// Copyright 2025 Amazon.com, Inc. or its affiliates. All Rights Reserved.
 +// SPDX-License-Identifier: Apache-2.0
 +
 +use std::os::fd::{AsRawFd, RawFd};
-+use std::sync::Mutex;
++use std::sync::{Mutex, OnceLock};
 +
 +use event_manager::{EventOps, Events};
 +use serde::{Deserialize, Serialize};
@@ -1773,7 +1882,9 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
 +use crate::arch::riscv64::aia::AiaState;
 +use crate::vstate::interrupts::InterruptError;
 +use crate::vstate::memory::GuestMemoryState;
++use crate::vstate::vcpu::VcpuState;
 +use crate::vstate::vm::{VmCommon, VmError};
++use crate::VmmError;
 +
 +/// Structure representing the current architecture's understand of what a "virtual machine" is.
 +#[derive(Debug)]
@@ -1781,7 +1892,7 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
 +    /// Architecture independent parts of a vm.
 +    pub common: VmCommon,
 +    /// On riscv64 we need to keep around the fd obtained by creating the AIA device.
-+    irqchip_handle: Option<crate::arch::riscv64::aia::AIADevice>,
++    irqchip_handle: OnceLock<crate::arch::riscv64::aia::AIADevice>,
 +    pub(crate) irq_events: Mutex<Vec<(EventFd, u32)>>,
 +}
 +
@@ -1804,33 +1915,33 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
 +        let common = Self::create_common(kvm)?;
 +        Ok(KvmVm {
 +            common,
-+            irqchip_handle: None,
++            irqchip_handle: OnceLock::new(),
 +            irq_events: Mutex::new(Vec::new()),
 +        })
 +    }
 +
 +    /// Pre-vCPU creation setup.
-+    pub fn arch_pre_create_vcpus(&mut self, _: u8) -> Result<(), KvmVmError> {
++    pub fn arch_pre_create_vcpus(&self, _: u8) -> Result<(), KvmVmError> {
 +        Ok(())
 +    }
 +
 +    /// Post-vCPU creation setup.
-+    pub fn arch_post_create_vcpus(&mut self, nr_vcpus: u8) -> Result<(), KvmVmError> {
++    pub fn arch_post_create_vcpus(&self, nr_vcpus: u8) -> Result<(), KvmVmError> {
 +        self.setup_irqchip(nr_vcpus)
 +    }
 +
 +    /// Creates the AIA (Advanced Interrupt Architecture) IRQchip.
-+    pub fn setup_irqchip(&mut self, vcpu_count: u8) -> Result<(), KvmVmError> {
-+        self.irqchip_handle = Some(
++    pub fn setup_irqchip(&self, vcpu_count: u8) -> Result<(), KvmVmError> {
++        let aia =
 +            crate::arch::riscv64::aia::AIADevice::create_aia(self.fd(), vcpu_count.into())
-+                .map_err(KvmVmError::VmCreateAIA)?,
-+        );
++                .map_err(KvmVmError::VmCreateAIA)?;
++        self.irqchip_handle.set(aia).expect("IRQ chip already set");
 +        Ok(())
 +    }
 +
 +    /// Gets a reference to the irqchip of the VM.
 +    pub fn get_irqchip(&self) -> &crate::arch::riscv64::aia::AIADevice {
-+        self.irqchip_handle.as_ref().expect("IRQ chip not set")
++        self.irqchip_handle.get().expect("IRQ chip not set")
 +    }
 +
 +    pub(crate) fn register_irq_events(
@@ -1862,8 +1973,24 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
 +    }
 +
 +    /// Restore the KVM VM state
-+    pub fn restore_state(&mut self, _state: &VmState) -> Result<(), KvmVmError> {
++    pub fn restore_state(&self, _state: &VmState) -> Result<(), KvmVmError> {
 +        Err(KvmVmError::SnapshotUnsupported)
++    }
++
++    /// RISC-V guest clocks need no deferred restoration.
++    pub(crate) fn defer_clock_restore(&self, _: &VmState, _: &[VcpuState]) {}
++
++    /// RISC-V guest clocks need no deferred restoration.
++    pub(crate) fn write_deferred_clocks_to_kvm(&self) -> Result<(), VmmError> {
++        Ok(())
++    }
++
++    /// RISC-V guest clocks need no snapshot copy.
++    pub(crate) fn copy_deferred_clocks_to_snapshot(
++        &self,
++        _: &mut VmState,
++        _: &mut [VcpuState],
++    ) {
 +    }
 +}
 +
@@ -1877,7 +2004,7 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
 +}
 --- a/src/vmm/src/builder.rs
 +++ b/src/vmm/src/builder.rs
-@@ -134,6 +134,9 @@
+@@ -146,6 +146,9 @@
      VcpuFdCloneError(#[from] crate::vstate::vcpu::CopyKvmFdError),
      /// Error with the KvmVm object: {0}
      KvmVm(#[from] VmError),
@@ -1887,7 +2014,7 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
  }
  
  /// It's convenient to automatically convert `linux_loader::cmdline::Error`s
-@@ -168,6 +171,10 @@
+@@ -180,6 +183,10 @@
      event_manager: &mut EventManager,
      seccomp_filters: &BpfThreadMap,
  ) -> Result<Arc<Mutex<Vmm>>, StartMicrovmError> {
@@ -1897,10 +2024,10 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
 +    }
      // Timestamp for measuring microVM boot duration.
      let request_ts = TimestampUs::default();
+     vm_resources.validate()?;
+@@ -356,8 +363,20 @@
  
-@@ -323,8 +330,20 @@
-         vm_resources.serial_rate_limiter(),
-     )?;
+     device_manager.attach_root_ports(&kvm_vm)?;
  
 -    device_manager.attach_vmgenid_device(&kvm_vm)?;
 -    device_manager.attach_vmclock_device(&kvm_vm)?;
@@ -1921,16 +2048,72 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
  
      #[cfg(target_arch = "aarch64")]
      if vcpus[0].kvm_vcpu.supports_pvtime() {
-@@ -515,6 +534,9 @@
-     #[cfg(target_arch = "x86_64")]
-     vm.restore_state(&microvm_state.vm_state, clock_realtime)?;
+@@ -566,6 +585,7 @@
+ /// is returned.
+ ///
+ /// A paused, non-realtime load keeps the saved guest clocks for the first resume.
++#[cfg(not(target_arch = "riscv64"))]
+ #[allow(clippy::too_many_arguments)]
+ pub fn build_microvm_from_snapshot(
+     instance_info: &InstanceInfo,
+@@ -703,6 +723,25 @@
+     Ok(vmm)
+ }
  
-+    #[cfg(target_arch = "riscv64")]
-+    vm.restore_state(&microvm_state.vm_state)?;
++/// Builds and starts a microVM based on the provided MicrovmState.
++#[cfg(target_arch = "riscv64")]
++#[allow(clippy::too_many_arguments)]
++pub fn build_microvm_from_snapshot(
++    _instance_info: &InstanceInfo,
++    _event_manager: &mut EventManager,
++    _microvm_state: MicrovmState,
++    _guest_memory: Vec<GuestRegionMmap>,
++    _uffd: Option<Uffd>,
++    _seccomp_filters: &BpfThreadMap,
++    _vm_resources: &mut VmResources,
++    _clock_realtime: bool,
++    _resume_vm: bool,
++) -> Result<Arc<Mutex<Vmm>>, BuildMicrovmFromSnapshotError> {
++    Err(BuildMicrovmFromSnapshotError::RestoreState(
++        crate::vstate::vm::KvmVmError::SnapshotUnsupported,
++    ))
++}
 +
-     // Restore the boot source config paths.
-     vm_resources.boot_source.config = microvm_state.vm_info.boot_source;
+ /// 64 bytes due to alignment requirement in 3.1 of https://www.kernel.org/doc/html/v5.8/virt/kvm/devices/vcpu.html#attribute-kvm-arm-vcpu-pvtime-ipa
+ #[cfg(target_arch = "aarch64")]
+ const STEALTIME_STRUCT_MEM_SIZE: u64 = 64;
+@@ -957,7 +996,9 @@
+     use vmm_sys_util::tempfile::TempFile;
  
+     use super::*;
+-    use crate::device_manager::tests::{default_device_manager, default_device_manager_with_pci};
++    use crate::device_manager::tests::default_device_manager;
++    #[cfg(not(target_arch = "riscv64"))]
++    use crate::device_manager::tests::default_device_manager_with_pci;
+     use crate::devices::virtio::block::CacheType;
+     use crate::devices::virtio::device::VirtioDeviceType;
+     use crate::devices::virtio::rng::device::ENTROPY_DEV_ID;
+@@ -1231,10 +1272,12 @@
+         }
+     }
+ 
++    #[cfg(not(target_arch = "riscv64"))]
+     pub(crate) fn default_vmm_with_pci() -> Vmm {
+         default_vmm_with_pci_ports(0)
+     }
+ 
++    #[cfg(not(target_arch = "riscv64"))]
+     pub(crate) fn default_vmm_with_pci_ports(hotplug_ports: u8) -> Vmm {
+         let vm = setup_vm_with_memory(mib_to_bytes(128));
+ 
+@@ -1256,6 +1299,7 @@
+ 
+     /// A PCI-enabled test VMM with `count` root ports, so that devices can be
+     /// hot-plugged into it.
++    #[cfg(not(target_arch = "riscv64"))]
+     pub(crate) fn default_vmm_with_hotplug_ports(count: u8) -> Vmm {
+         let mut vmm = default_vmm_with_pci_ports(count);
+         vmm.device_manager
 --- a/src/vmm/src/cpu_config/mod.rs
 +++ b/src/vmm/src/cpu_config/mod.rs
 @@ -14,5 +14,9 @@
@@ -2175,19 +2358,19 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
  use crate::EventManager;
  use crate::arch::BOOT_DEVICE_MEM_START;
  #[cfg(target_arch = "aarch64")]
--use crate::arch::{RTC_MEM_START, SERIAL_MEM_START};
-+use crate::arch::RTC_MEM_START;
+-use crate::arch::{GPIO_PL061_MEM_START, RTC_MEM_START, SERIAL_MEM_START};
++use crate::arch::{GPIO_PL061_MEM_START, RTC_MEM_START};
 +#[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
 +use crate::arch::SERIAL_MEM_START;
  #[cfg(target_arch = "aarch64")]
--use crate::devices::legacy::{RTCDevice, SerialDevice};
-+use crate::devices::legacy::RTCDevice;
+-use crate::devices::legacy::{PL061Device, RTCDevice, SerialDevice};
++use crate::devices::legacy::{PL061Device, RTCDevice};
 +#[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
 +use crate::devices::legacy::SerialDevice;
  use crate::devices::pseudo::BootTimer;
  use crate::devices::virtio::device::{VirtioDevice, VirtioDeviceId, VirtioDeviceType};
  use crate::devices::virtio::transport::mmio::{IrqTrigger, MmioTransport};
-@@ -364,8 +368,8 @@
+@@ -367,8 +371,8 @@
      #[cfg(target_arch = "aarch64")]
      /// Real-Time clock on Aarch64 platforms
      pub(crate) rtc: Option<MMIODevice<RTCDevice>>,
@@ -2196,9 +2379,9 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
 +    #[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
 +    /// Serial device on Aarch64 and RISC-V platforms
      pub(crate) serial: Option<MMIODevice<SerialDevice>>,
- }
- 
-@@ -404,7 +408,7 @@
+     #[cfg(target_arch = "aarch64")]
+     /// PL061 GPIO controller on Aarch64 platforms
+@@ -410,7 +414,7 @@
          Ok(())
      }
  
@@ -2207,7 +2390,7 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
      /// Register an early console at the specified MMIO configuration if given as parameter,
      /// otherwise allocate a new MMIO resources for it.
      pub fn register_mmio_serial(
-@@ -451,7 +455,7 @@
+@@ -457,7 +461,7 @@
          Ok(())
      }
  
@@ -2218,7 +2401,7 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
      /// This assumes that the device has been registered with the device manager.
 --- a/src/vmm/src/device_manager/mod.rs
 +++ b/src/vmm/src/device_manager/mod.rs
-@@ -103,7 +103,7 @@
+@@ -107,7 +107,7 @@
      #[cfg(target_arch = "aarch64")]
      /// Cmdline error
      Cmdline,
@@ -2226,8 +2409,8 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
 +    #[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
      /// Error creating serial device: {0}
      CreateSerial(#[from] std::io::Error),
-     /// Error attach PCI device: {0}
-@@ -167,7 +167,7 @@
+     #[cfg(target_arch = "aarch64")]
+@@ -185,7 +185,7 @@
      }
  
      fn serial_state(&self) -> Option<persist::SerialState> {
@@ -2236,7 +2419,7 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
          {
              self.mmio_platform_devices.serial.as_ref().map(|device| {
                  let locked = device.inner.lock().expect("Poisoned lock");
-@@ -324,7 +324,7 @@
+@@ -375,7 +375,7 @@
          self.acpi_devices.append_aml_bytes(dsdt_data)
      }
  
@@ -2245,7 +2428,7 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
      pub(crate) fn mmio_virtio_devices(&self) -> Option<&MMIOVirtioDevices> {
          match &self.virtio_devices {
              VirtioDevices::Mmio(mmio_devices) => Some(mmio_devices),
-@@ -399,6 +399,24 @@
+@@ -452,6 +452,24 @@
          Ok(())
      }
  
@@ -2270,7 +2453,7 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
      /// Artificially kick VirtIO devices as if they had external events.
      pub fn kick_virtio_devices(&self) {
          info!("Artificially kick devices");
-@@ -689,7 +707,7 @@
+@@ -912,7 +930,7 @@
      PciDeviceManager(#[from] PciManagerError),
      /// Bus error: {0}
      Bus(#[from] BusError),
@@ -2278,10 +2461,198 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
 +    #[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
      /// Legacy: {0}
      Legacy(#[from] std::io::Error),
-     /// Net: {0}
+     #[cfg(target_arch = "aarch64")]
+@@ -1079,9 +1097,10 @@
+ 
+     use super::*;
+     use crate::builder::tests::{
+-        CustomBlockConfig, default_kernel_cmdline, default_vmm, default_vmm_with_hotplug_ports,
+-        default_vmm_with_pci, insert_block_devices,
++        CustomBlockConfig, default_kernel_cmdline, default_vmm, insert_block_devices,
+     };
++    #[cfg(not(target_arch = "riscv64"))]
++    use crate::builder::tests::{default_vmm_with_hotplug_ports, default_vmm_with_pci};
+     use crate::devices::acpi::vmclock::VmClock;
+     use crate::devices::acpi::vmgenid::VmGenId;
+     use crate::devices::virtio::block::CacheType;
+@@ -1123,6 +1142,7 @@
+         }
+     }
+ 
++    #[cfg(not(target_arch = "riscv64"))]
+     pub(crate) fn default_device_manager_with_pci(
+         vm: &Arc<KvmVm>,
+         hotplug_ports: u8,
+@@ -1141,6 +1161,7 @@
+         mmio_devices
+     }
+ 
++    #[cfg(not(target_arch = "riscv64"))]
+     pub(crate) fn pci_devices(device_manager: &DeviceManager) -> &PciDevices {
+         let VirtioDevices::Pci(pci_devices) = &device_manager.virtio_devices else {
+             panic!("PCI transport should be enabled");
+@@ -1148,6 +1169,7 @@
+         pci_devices
+     }
+ 
++    #[cfg(not(target_arch = "riscv64"))]
+     pub(crate) fn pci_devices_mut(device_manager: &mut DeviceManager) -> &mut PciDevices {
+         let VirtioDevices::Pci(pci_devices) = &mut device_manager.virtio_devices else {
+             panic!("PCI transport should be enabled");
+@@ -1251,6 +1273,7 @@
+         }
+     }
+ 
++    #[cfg(not(target_arch = "riscv64"))]
+     #[test]
+     fn test_hotplug_block() {
+         let mut evt_manager = EventManager::new().unwrap();
+@@ -1310,6 +1333,7 @@
+         );
+     }
+ 
++    #[cfg(not(target_arch = "riscv64"))]
+     #[test]
+     fn test_pci_bar_is_freed_on_unplug() {
+         let mut evt_manager = EventManager::new().unwrap();
+@@ -1343,6 +1367,7 @@
+         assert_eq!(bar_addr(&vmm, "block1"), first_addr);
+     }
+ 
++    #[cfg(not(target_arch = "riscv64"))]
+     #[test]
+     fn test_unplug_marks_used_rings_dirty() {
+         use vm_memory::GuestMemoryBackend;
+@@ -1431,36 +1456,40 @@
+             Err(VmmActionError::PciNotEnabled)
+         ));
+ 
+-        let mut vmm = default_vmm_with_pci();
+-        assert!(matches!(
+-            vmm.hotplug_passthrough_device(cfg.clone()),
+-            Err(VmmActionError::PciManager(PciManagerError::NoFreeRootPort))
+-        ));
+-        assert!(matches!(
+-            vmm.hot_unplug_passthrough_device("dev0".to_string(), true),
+-            Err(VmmActionError::PciManager(PciManagerError::DeviceNotFound(
+-                ..
+-            )))
+-        ));
++        #[cfg(not(target_arch = "riscv64"))]
++        {
++            let mut vmm = default_vmm_with_pci();
++            assert!(matches!(
++                vmm.hotplug_passthrough_device(cfg.clone()),
++                Err(VmmActionError::PciManager(PciManagerError::NoFreeRootPort))
++            ));
++            assert!(matches!(
++                vmm.hot_unplug_passthrough_device("dev0".to_string(), true),
++                Err(VmmActionError::PciManager(PciManagerError::DeviceNotFound(
++                    ..
++                )))
++            ));
+ 
+-        let mut vmm = default_vmm_with_hotplug_ports(2);
+-        let mut evt_manager = EventManager::new().unwrap();
+-        let f = TempFile::new().unwrap();
+-        f.as_file().set_len(0x1000).unwrap();
+-        let pmem = HotplugDeviceConfig::Pmem(PmemConfig {
+-            id: "pmem0".to_string(),
+-            path_on_host: f.as_path().to_str().unwrap().to_string(),
+-            ..Default::default()
+-        });
+-        vmm.hotplug_device(pmem, &mut evt_manager).unwrap();
+-        assert!(matches!(
+-            vmm.hotplug_passthrough_device(cfg),
+-            Err(VmmActionError::IncompatibleDeviceConfiguration(
+-                ResourcesError::DevicePassthroughWithPmem
+-            ))
+-        ));
++            let mut vmm = default_vmm_with_hotplug_ports(2);
++            let mut evt_manager = EventManager::new().unwrap();
++            let f = TempFile::new().unwrap();
++            f.as_file().set_len(0x1000).unwrap();
++            let pmem = HotplugDeviceConfig::Pmem(PmemConfig {
++                id: "pmem0".to_string(),
++                path_on_host: f.as_path().to_str().unwrap().to_string(),
++                ..Default::default()
++            });
++            vmm.hotplug_device(pmem, &mut evt_manager).unwrap();
++            assert!(matches!(
++                vmm.hotplug_passthrough_device(cfg),
++                Err(VmmActionError::IncompatibleDeviceConfiguration(
++                    ResourcesError::DevicePassthroughWithPmem
++                ))
++            ));
++        }
+     }
+ 
++    #[cfg(not(target_arch = "riscv64"))]
+     #[test]
+     fn test_hotplug_vhost_user_rejected_without_shared_memory() {
+         // default_vmm_with_pci has anonymous guest memory, which no backend can map.
+@@ -1502,6 +1531,7 @@
+         ));
+     }
+ 
++    #[cfg(not(target_arch = "riscv64"))]
+     #[test]
+     fn test_hotplug_pmem() {
+         let mut vmm = default_vmm_with_hotplug_ports(2);
+@@ -1558,6 +1588,7 @@
+         );
+     }
+ 
++    #[cfg(not(target_arch = "riscv64"))]
+     #[test]
+     fn test_hotplug_net() {
+         let mut vmm = default_vmm_with_hotplug_ports(2);
+@@ -1617,6 +1648,7 @@
+         );
+     }
+ 
++    #[cfg(not(target_arch = "riscv64"))]
+     #[test]
+     fn test_unplug_root_block() {
+         let mut evt_manager = EventManager::new().unwrap();
+@@ -1646,6 +1678,7 @@
+         ));
+     }
+ 
++    #[cfg(not(target_arch = "riscv64"))]
+     #[test]
+     fn test_graceful_unplug_waits_for_the_guest() {
+         let mut evt_manager = EventManager::new().unwrap();
+@@ -1688,6 +1721,7 @@
+         );
+     }
+ 
++    #[cfg(not(target_arch = "riscv64"))]
+     #[test]
+     fn test_unplug_device_on_root_bus() {
+         let mut evt_manager = EventManager::new().unwrap();
+@@ -1716,6 +1750,7 @@
+         );
+     }
+ 
++    #[cfg(not(target_arch = "riscv64"))]
+     #[test]
+     fn test_unplug_root_pmem() {
+         let mut evt_manager = EventManager::new().unwrap();
+--- a/src/vmm/src/device_manager/pci_mngr.rs
++++ b/src/vmm/src/device_manager/pci_mngr.rs
+@@ -996,7 +996,7 @@
+     }
+ }
+ 
+-#[cfg(test)]
++#[cfg(all(test, not(target_arch = "riscv64")))]
+ mod tests {
+     use vmm_sys_util::tempfile::TempFile;
+ 
 --- a/src/vmm/src/device_manager/persist.rs
 +++ b/src/vmm/src/device_manager/persist.rs
-@@ -178,7 +178,7 @@
+@@ -204,7 +204,7 @@
  /// Holds the states of the non-virtio (platform) devices connected over the MMIO transport.
  #[derive(Default, Debug, Clone, Serialize, Deserialize)]
  pub struct MMIOPlatformDevicesState {
@@ -2290,7 +2661,7 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
      /// State of the serial device in MMIO space.
      pub serial: Option<MMIODeviceInfo>,
      #[cfg(target_arch = "aarch64")]
-@@ -223,7 +223,7 @@
+@@ -255,7 +255,7 @@
  
      fn save(&self) -> Self::State {
          MMIOPlatformDevicesState {
@@ -2299,7 +2670,7 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
              serial: self.serial.as_ref().map(|device| device.resources),
              #[cfg(target_arch = "aarch64")]
              rtc: self.rtc.as_ref().map(|device| device.resources),
-@@ -238,7 +238,7 @@
+@@ -277,7 +277,7 @@
      ) -> Result<Self, Self::Error> {
          let mut platform_devices = MMIOPlatformDevices::new();
  
@@ -2308,7 +2679,7 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
          {
              if let Some(device_info) = state.serial {
                  let serial_state = constructor_args.serial_state.map(Into::into);
-@@ -256,6 +256,7 @@
+@@ -295,11 +295,13 @@
                  )?;
              }
  
@@ -2316,9 +2687,23 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
              if let Some(device_info) = state.rtc {
                  let rtc = Arc::new(Mutex::new(RTCDevice::new()));
                  platform_devices.register_mmio_rtc(constructor_args.vm, rtc, Some(device_info))?;
+             }
+ 
++            #[cfg(target_arch = "aarch64")]
+             if let Some(device_info) = state.gpio_pl061 {
+                 let gpio_pl061 = Arc::new(Mutex::new(match &state.gpio_pl061_state {
+                     Some(saved) => PL061Device::from_state(saved)?,
+@@ -861,6 +863,7 @@
+         );
+     }
+ 
++    #[cfg(not(target_arch = "riscv64"))]
+     #[test]
+     fn test_device_manager_persistence() {
+         // These need to survive so the restored blocks find them.
 --- a/src/vmm/src/devices/pci/pci_segment.rs
 +++ b/src/vmm/src/devices/pci/pci_segment.rs
-@@ -135,7 +135,7 @@
+@@ -161,7 +161,7 @@
          Ok(segment)
      }
  
@@ -2327,9 +2712,20 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
      pub(crate) fn new(
          id: u16,
          vm: &Arc<KvmVm>,
+--- a/src/vmm/src/devices/virtio/transport/pci/device.rs
++++ b/src/vmm/src/devices/virtio/transport/pci/device.rs
+@@ -1264,7 +1264,7 @@
+     }
+ }
+ 
+-#[cfg(test)]
++#[cfg(all(test, not(target_arch = "riscv64")))]
+ #[allow(clippy::cast_possible_truncation)]
+ mod tests {
+     use std::sync::atomic::Ordering;
 --- a/src/vmm/src/initrd.rs
 +++ b/src/vmm/src/initrd.rs
-@@ -102,6 +102,8 @@
+@@ -105,6 +105,8 @@
  
          #[cfg(target_arch = "aarch64")]
          let gm = single_region_mem(mem_size + crate::arch::aarch64::layout::FDT_MAX_SIZE);
@@ -2340,28 +2736,50 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
          tempfile.seek(SeekFrom::Start(0)).unwrap();
 --- a/src/vmm/src/lib.rs
 +++ b/src/vmm/src/lib.rs
-@@ -513,6 +513,11 @@
+@@ -470,6 +470,15 @@
+     }
+ 
+     /// Check if the VMM can be snapshotted
++    #[cfg(target_arch = "riscv64")]
++    pub fn can_snapshot(&self, _: SnapshotType) -> Result<(), MicrovmStateError> {
++        Err(MicrovmStateError::NotAllowed(
++            "Snapshots are not supported on RISC-V".into(),
++        ))
++    }
++
++    /// Check if the VMM can be snapshotted
++    #[cfg(not(target_arch = "riscv64"))]
+     pub fn can_snapshot(&self, snapshot_type: SnapshotType) -> Result<(), MicrovmStateError> {
+         if self.vm.as_kvm().is_none() {
+             return Err(MicrovmStateError::NotAllowed(
+@@ -588,9 +597,26 @@
+ 
+             Ok(())
+         }
++
++        #[cfg(target_arch = "riscv64")]
++        {
++            Err(VmmError::NotSupported)
++        }
++    }
++
++    /// Saves the state of a paused Microvm.
++    #[cfg(target_arch = "riscv64")]
++    pub fn save_state(
++        &mut self,
++        _vm_info: &VmInfo,
++    ) -> Result<MicrovmState, MicrovmStateError> {
++        Err(MicrovmStateError::NotAllowed(
++            "Snapshots are not supported on RISC-V".into(),
++        ))
+     }
  
      /// Saves the state of a paused Microvm.
++    #[cfg(not(target_arch = "riscv64"))]
      pub fn save_state(&mut self, vm_info: &VmInfo) -> Result<MicrovmState, MicrovmStateError> {
-+        if cfg!(target_arch = "riscv64") {
-+            return Err(MicrovmStateError::NotAllowed(
-+                "Snapshots are not supported on RISC-V".into(),
-+            ));
-+        }
-         self.check_unsnapshottable_devices()?;
- 
          // We need to save device state before saving KVM state.
-@@ -528,7 +533,7 @@
-         let vcpu_states = kvm_vm.save_vcpu_states()?;
-         let kvm_state = kvm_vm.kvm().save_state();
-         let vm_state = {
--            #[cfg(target_arch = "x86_64")]
-+            #[cfg(any(target_arch = "x86_64", target_arch = "riscv64"))]
-             {
-                 kvm_vm
-                     .save_state()
-@@ -812,6 +817,15 @@
+         // Some devices, (at the time of writing this comment block device with async engine)
+@@ -955,6 +981,15 @@
  
          match &self.vm {
              Vm::Kvm(kvm_vm) => {
@@ -2377,7 +2795,7 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
                  if source == kvm_vm.vcpus_exit_evt().as_raw_fd() && event_set == EventSet::IN {
                      // Exit event handling should never do anything more than call 'self.stop()'.
                      let _ = kvm_vm.vcpus_exit_evt().read();
-@@ -870,6 +884,10 @@
+@@ -1013,6 +1048,10 @@
      fn init(&mut self, ops: &mut EventOps) {
          match &self.vm {
              Vm::Kvm(kvm_vm) => {
@@ -2521,7 +2939,23 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
  pub mod info_page;
 --- a/src/vmm/src/persist.rs
 +++ b/src/vmm/src/persist.rs
-@@ -775,6 +775,8 @@
+@@ -703,10 +703,12 @@
+     #[cfg(target_arch = "x86_64")]
+     use crate::builder::tests::insert_vmgenid_device;
+     use crate::builder::tests::{
+-        CustomBlockConfig, default_kernel_cmdline, default_vmm, default_vmm_with_pci,
+-        insert_balloon_device, insert_block_devices, insert_net_device, insert_pmem_devices,
+-        insert_virtio_mem_device, insert_vsock_device,
++        CustomBlockConfig, default_kernel_cmdline, default_vmm, insert_balloon_device,
++        insert_block_devices, insert_net_device, insert_pmem_devices, insert_virtio_mem_device,
++        insert_vsock_device,
+     };
++    #[cfg(not(target_arch = "riscv64"))]
++    use crate::builder::tests::default_vmm_with_pci;
+     #[cfg(target_arch = "aarch64")]
+     use crate::construct_kvm_mpidrs;
+     use crate::devices::virtio::block::CacheType;
+@@ -828,6 +830,8 @@
              vm_state: vmm.vm.as_kvm().unwrap().save_state(&mpidrs).unwrap(),
              #[cfg(target_arch = "x86_64")]
              vm_state: vmm.vm.as_kvm().unwrap().save_state().unwrap(),
@@ -2530,9 +2964,77 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
          };
  
          let serialized_data = bitcode::serialize(&microvm_state).unwrap();
+@@ -899,7 +903,12 @@
+             assert_eq!(pmem.config.path_on_host, "/pmem_override");
+         }
+ 
+-        for (vmm, is_pci) in [(default_vmm(), false), (default_vmm_with_pci(), true)] {
++        #[cfg(not(target_arch = "riscv64"))]
++        let vmm_cases = [(default_vmm(), false), (default_vmm_with_pci(), true)];
++        #[cfg(target_arch = "riscv64")]
++        let vmm_cases = [(default_vmm(), false)];
++
++        for (vmm, is_pci) in vmm_cases {
+             let mut states = vmm_with_devices(vmm).device_manager.save().virtio_state;
+             assert_eq!(matches!(states, VirtioDevicesState::Pci(_)), is_pci);
+             match &mut states {
+@@ -954,7 +963,12 @@
+             ));
+         }
+ 
+-        for vmm in [default_vmm(), default_vmm_with_pci()] {
++        #[cfg(not(target_arch = "riscv64"))]
++        let vmms = [default_vmm(), default_vmm_with_pci()];
++        #[cfg(target_arch = "riscv64")]
++        let vmms = [default_vmm()];
++
++        for vmm in vmms {
+             let mut states = vmm_with_devices(vmm).device_manager.save().virtio_state;
+             match &mut states {
+                 VirtioDevicesState::Mmio(devices) => check(devices),
+@@ -991,7 +1005,12 @@
+             check(&[&dram, &hotpluggable], &without_device),
+             Err(SnapShotStateSanityCheckError::HotpluggableMemoryMismatch)
+         );
+-        for mut vmm in [default_vmm(), default_vmm_with_pci()] {
++        #[cfg(not(target_arch = "riscv64"))]
++        let vmms = [default_vmm(), default_vmm_with_pci()];
++        #[cfg(target_arch = "riscv64")]
++        let vmms = [default_vmm()];
++
++        for mut vmm in vmms {
+             insert_virtio_mem_device(
+                 &mut vmm,
+                 &mut default_kernel_cmdline(),
+@@ -1020,6 +1039,7 @@
+         }
+     }
+ 
++    #[cfg(not(target_arch = "riscv64"))]
+     #[test]
+     fn test_diff_snapshot_after_untracked_device() {
+         let mut vmm = default_vmm();
 --- a/src/vmm/src/resources.rs
 +++ b/src/vmm/src/resources.rs
-@@ -1469,6 +1469,8 @@
+@@ -1063,7 +1063,7 @@
+             "{:?}",
+             error
+         );
+-        // Valid config for x86 but invalid on aarch64 since it uses cpu_template.
++        // Valid config for x86 but invalid on aarch64 and riscv64 since it uses cpu_template.
+         json = format!(
+             r#"{{
+                     "boot-source": {{
+@@ -1096,7 +1096,7 @@
+             false,
+         )
+         .unwrap();
+-        #[cfg(target_arch = "aarch64")]
++        #[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
+         VmResources::from_json(
+             json.as_str(),
+             &default_instance_info,
+@@ -1814,6 +1814,8 @@
              cpu_template: Some(StaticCpuTemplate::T2),
              #[cfg(target_arch = "aarch64")]
              cpu_template: Some(StaticCpuTemplate::V1N1),
@@ -2540,9 +3042,9 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
 +            cpu_template: None,
              track_dirty_pages: Some(false),
              huge_pages: Some(HugePageConfig::None),
-             #[cfg(feature = "gdb")]
-@@ -1497,10 +1499,10 @@
-         aux_vm_config.vcpu_count = Some(33);
+             pcie_hotplug_ports: Some(0),
+@@ -1845,10 +1847,10 @@
+         aux_vm_config.vcpu_count = Some(MAX_SUPPORTED_KVM_VCPUS + 1);
          vm_resources.update_machine_config(&aux_vm_config).unwrap();
  
 -        // Check that SMT is not supported on aarch64, and that on x86_64 enabling it requires vcpu
@@ -2644,7 +3146,7 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
          self
 --- a/src/vmm/src/test_utils/mod.rs
 +++ b/src/vmm/src/test_utils/mod.rs
-@@ -81,7 +81,7 @@
+@@ -93,7 +93,7 @@
      let boot_source_cfg = MockBootSourceConfig::new().with_default_boot_args();
      #[cfg(target_arch = "aarch64")]
      let boot_source_cfg: BootSourceConfig = boot_source_cfg.into();
@@ -2655,18 +3157,18 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
          None => boot_source_cfg.into(),
 --- a/src/vmm/src/vmm_config/machine_config.rs
 +++ b/src/vmm/src/vmm_config/machine_config.rs
-@@ -21,8 +21,8 @@
-     InvalidVcpuCount,
-     /// Could not get the configuration of the previously installed balloon device to validate the memory size.
+@@ -31,8 +31,8 @@
      InvalidVmState,
+     /// Invalid queue count {1} for device {0}; cannot exceed the configured vCPU count {2}.
+     InvalidQueueCount(String, u16, u16),
 -    /// Enabling simultaneous multithreading is not supported on aarch64.
 -    #[cfg(target_arch = "aarch64")]
-+    /// Enabling simultaneous multithreading is not supported on this architecture.
++    /// Enabling simultaneous multithreading is not supported on aarch64 and riscv64.
 +    #[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
      SmtNotSupported,
      /// Could not determine host kernel version when checking hugetlbfs compatibility
      KernelVersion,
-@@ -256,7 +256,7 @@
+@@ -305,7 +305,7 @@
  
          let smt = update.smt.unwrap_or(self.smt);
  
@@ -2675,7 +3177,7 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
          if smt {
              return Err(MachineConfigError::SmtNotSupported);
          }
-@@ -281,6 +281,7 @@
+@@ -338,6 +338,7 @@
          let cpu_template = match update.cpu_template {
              None => self.cpu_template.clone(),
              Some(StaticCpuTemplate::None) => None,
@@ -2683,7 +3185,7 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
              Some(other) => Some(CpuTemplateType::Static(other)),
          };
  
-@@ -313,6 +314,8 @@
+@@ -418,6 +419,8 @@
          const TEMPLATE: StaticCpuTemplate = StaticCpuTemplate::V1N1;
          #[cfg(target_arch = "x86_64")]
          const TEMPLATE: StaticCpuTemplate = StaticCpuTemplate::T2S;
@@ -2694,7 +3196,7 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
              cpu_template: None,
 --- a/src/vmm/src/vstate/vcpu.rs
 +++ b/src/vmm/src/vstate/vcpu.rs
-@@ -882,13 +882,15 @@
+@@ -917,6 +917,8 @@
          path.push("src/test_utils/mock_resources/test_elf.bin");
          #[cfg(target_arch = "aarch64")]
          path.push("src/test_utils/mock_resources/test_pe.bin");
@@ -2703,22 +3205,14 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
  
          let mut kernel_file = File::open(path).expect("Cannot open kernel file");
  
-         #[cfg(target_arch = "x86_64")]
-         let entry_addr = linux_loader::loader::elf::Elf::load(
-             vm_memory,
--            Some(GuestAddress(crate::arch::get_kernel_start())),
-+            Some(GuestAddress(crate::arch::DRAM_MEM_START)),
-             &mut kernel_file,
-             Some(GuestAddress(crate::arch::get_kernel_start())),
-         )
-@@ -896,6 +898,14 @@
+@@ -931,6 +933,14 @@
          #[cfg(target_arch = "aarch64")]
          let entry_addr =
              linux_loader::loader::pe::PE::load(vm_memory, None, &mut kernel_file, None).unwrap();
 +        #[cfg(target_arch = "riscv64")]
 +        let entry_addr = linux_loader::loader::pe::PE::load(
 +            vm_memory,
-+            Some(GuestAddress(crate::arch::get_kernel_start())),
++            Some(GuestAddress(crate::arch::DRAM_MEM_START)),
 +            &mut kernel_file,
 +            None,
 +        )
@@ -2726,7 +3220,7 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
          entry_addr.kernel_load
      }
  
-@@ -945,6 +955,19 @@
+@@ -980,6 +990,19 @@
              )
              .expect("failed to configure vcpu");
  
@@ -2746,9 +3240,118 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
          let mut seccomp_filters = get_empty_filters();
          let barrier = Arc::new(Barrier::new(2));
          let vcpu_handle = vcpu
+@@ -1065,6 +1088,7 @@
+         );
+     }
+ 
++    #[cfg(not(target_arch = "riscv64"))]
+     #[test]
+     fn test_immediate_exit_completes_pending_mmio_load() {
+         use kvm_bindings::KVM_EXIT_MMIO;
+@@ -1171,17 +1195,28 @@
+         queue_event_expect_response(&mut vcpu_handle, VcpuEvent::Pause, VcpuResponse::Paused);
+ 
+         // Queue a SaveState event, get the response.
+-        vcpu_handle
+-            .send_event(VcpuEvent::SaveState)
+-            .expect("failed to send event to vcpu");
+-        match vcpu_handle
+-            .response_receiver()
+-            .recv_timeout(RECV_TIMEOUT_SEC)
+-            .expect("did not receive event response from vcpu")
++        #[cfg(target_arch = "riscv64")]
++        queue_event_expect_response(
++            &mut vcpu_handle,
++            VcpuEvent::SaveState,
++            VcpuResponse::Error(VcpuError::VcpuResponse(
++                KvmVcpuError::UnsupportedOperation,
++            )),
++        );
++        #[cfg(not(target_arch = "riscv64"))]
+         {
+-            VcpuResponse::SavedState(_) => {}
+-            _ => panic!("unexpected response"),
+-        };
++            vcpu_handle
++                .send_event(VcpuEvent::SaveState)
++                .expect("failed to send event to vcpu");
++            match vcpu_handle
++                .response_receiver()
++                .recv_timeout(RECV_TIMEOUT_SEC)
++                .expect("did not receive event response from vcpu")
++            {
++                VcpuResponse::SavedState(_) => {}
++                _ => panic!("unexpected response"),
++            };
++        }
+ 
+         vcpu_handle.send_event(VcpuEvent::Finish).unwrap();
+     }
+@@ -1190,18 +1225,29 @@
+     fn test_vcpu_dump_cpu_config() {
+         let (_vm, mut vcpu_handle, _) = vcpu_configured_for_boot();
+ 
+-        // Queue a DumpCpuConfig event, expect a DumpedCpuConfig response.
+-        vcpu_handle
+-            .send_event(VcpuEvent::DumpCpuConfig)
+-            .expect("Failed to send an event to vcpu.");
+-        match vcpu_handle
+-            .response_receiver()
+-            .recv_timeout(RECV_TIMEOUT_SEC)
+-            .expect("Could not receive a response from vcpu.")
++        // Queue a DumpCpuConfig event and check the paused response.
++        #[cfg(target_arch = "riscv64")]
++        queue_event_expect_response(
++            &mut vcpu_handle,
++            VcpuEvent::DumpCpuConfig,
++            VcpuResponse::Error(VcpuError::VcpuResponse(
++                KvmVcpuError::UnsupportedOperation,
++            )),
++        );
++        #[cfg(not(target_arch = "riscv64"))]
+         {
+-            VcpuResponse::DumpedCpuConfig(_) => (),
+-            VcpuResponse::Error(err) => panic!("Got an error: {err}"),
+-            _ => panic!("Got an unexpected response."),
++            vcpu_handle
++                .send_event(VcpuEvent::DumpCpuConfig)
++                .expect("Failed to send an event to vcpu.");
++            match vcpu_handle
++                .response_receiver()
++                .recv_timeout(RECV_TIMEOUT_SEC)
++                .expect("Could not receive a response from vcpu.")
++            {
++                VcpuResponse::DumpedCpuConfig(_) => (),
++                VcpuResponse::Error(err) => panic!("Got an error: {err}"),
++                _ => panic!("Got an unexpected response."),
++            }
+         }
+ 
+         // Queue a Resume event, expect a response.
+@@ -1222,9 +1268,11 @@
+     fn test_vcpu_restore_clock_events() {
+         let (_vm, mut vcpu_handle, _) = vcpu_configured_for_boot();
+ 
++        #[cfg(not(target_arch = "riscv64"))]
+         vcpu_handle
+             .send_event(VcpuEvent::SaveState)
+             .expect("failed to send event to vcpu");
++        #[cfg(not(target_arch = "riscv64"))]
+         let state = match vcpu_handle
+             .response_receiver()
+             .recv_timeout(RECV_TIMEOUT_SEC)
+@@ -1239,6 +1287,8 @@
+         let restore = || state.counters();
+         #[cfg(target_arch = "x86_64")]
+         let restore = || ClockRestore::Rewind(state.tsc_state().unwrap());
++        #[cfg(target_arch = "riscv64")]
++        let restore = || ();
+ 
+         // The guest clock can be restored on a paused vCPU.
+         vcpu_handle.restore_clock(restore()).unwrap();
 --- a/src/vmm/src/vstate/vm.rs
 +++ b/src/vmm/src/vstate/vm.rs
-@@ -692,7 +692,14 @@
+@@ -754,7 +754,14 @@
  
      /// Register a device IRQ
      pub fn register_irq(&self, fd: &EventFd, gsi: u32) -> Result<(), errno::Error> {
@@ -2763,9 +3366,96 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
  
          let mut entry = kvm_irq_routing_entry {
              gsi,
+@@ -1249,6 +1256,8 @@
+         vm.setup_irqchip().unwrap();
+         #[cfg(target_arch = "aarch64")]
+         vm.setup_irqchip(1).unwrap();
++        #[cfg(target_arch = "riscv64")]
++        let _ = vm;
+     }
+ 
+     #[test]
 --- a/src/vmm/tests/integration_tests.rs
 +++ b/src/vmm/tests/integration_tests.rs
-@@ -39,10 +39,10 @@
+@@ -3,26 +3,37 @@
+ 
+ #![allow(clippy::cast_possible_truncation, clippy::tests_outside_test_module)]
+ 
++#[cfg(not(target_arch = "riscv64"))]
+ use std::io::{Seek, SeekFrom};
+ use std::os::fd::AsRawFd;
+ use std::os::unix::fs::MetadataExt;
+ use std::sync::{Arc, Mutex};
+ use std::thread;
++#[cfg(not(target_arch = "riscv64"))]
+ use std::time::Duration;
+ 
+ use userfaultfd::{Event, FeatureFlags, UffdBuilder};
+ use vm_memory::GuestMemoryBackend;
+ #[cfg(target_arch = "aarch64")]
+ use vmm::arch::aarch64::regs::{Aarch64RegisterVec, KVM_REG_ARM_TIMER_CNT, TCR_EL1, TTBR1_EL1};
++#[cfg(target_arch = "riscv64")]
++use vmm::arch::{DRAM_MEM_START, KvmVcpuError, KvmVmError};
+ use vmm::arch::host_page_size;
+ #[cfg(target_arch = "x86_64")]
+ use vmm::arch::x86_64::generated::msr_index::{MSR_CSTAR, MSR_LSTAR, MSR_STAR};
+ use vmm::builder::build_and_boot_microvm;
++#[cfg(target_arch = "riscv64")]
++use vmm::builder::BuildMicrovmFromSnapshotError;
++#[cfg(not(target_arch = "riscv64"))]
+ use vmm::devices::virtio::block::CacheType;
++#[cfg(target_arch = "riscv64")]
++use vmm::persist::CreateSnapshotError;
++#[cfg(not(target_arch = "riscv64"))]
+ use vmm::persist::{
+-    GuestMemoryFromFileError, MicrovmState, MicrovmStateError, RestoreFromSnapshotError,
+-    RestoreFromSnapshotGuestMemoryError, VirtioDevicesState, VmInfo, snapshot_state_sanity_check,
++    GuestMemoryFromFileError, RestoreFromSnapshotGuestMemoryError, VirtioDevicesState,
++    snapshot_state_sanity_check,
+ };
++use vmm::persist::{MicrovmState, MicrovmStateError, RestoreFromSnapshotError, VmInfo};
+ use vmm::resources::VmResources;
+ use vmm::rpc_interface::{
+     LoadSnapshotError, PrebootApiController, RuntimeApiController, VmmAction, VmmActionError,
+@@ -31,31 +42,47 @@
+ use vmm::snapshot::Snapshot;
+ use vmm::test_utils::mock_resources::{MockVmResources, NOISY_KERNEL_IMAGE};
+ use vmm::test_utils::{create_vmm, default_vmm, default_vmm_no_boot};
++#[cfg(not(target_arch = "riscv64"))]
+ use vmm::vmm_config::balloon::BalloonDeviceConfig;
++#[cfg(not(target_arch = "riscv64"))]
+ use vmm::vmm_config::boot_source::BootSourceConfig;
++#[cfg(not(target_arch = "riscv64"))]
+ use vmm::vmm_config::drive::BlockDeviceConfig;
+ use vmm::vmm_config::instance_info::{InstanceInfo, VmState};
+-use vmm::vmm_config::machine_config::{HugePageConfig, MachineConfig, MachineConfigUpdate};
++use vmm::vmm_config::machine_config::HugePageConfig;
++#[cfg(not(target_arch = "riscv64"))]
++use vmm::vmm_config::machine_config::{MachineConfig, MachineConfigUpdate};
++#[cfg(not(target_arch = "riscv64"))]
+ use vmm::vmm_config::net::NetworkInterfaceConfig;
+ use vmm::vmm_config::snapshot::{
+     CreateSnapshotParams, LoadSnapshotParams, MemBackendConfig, MemBackendType,
+     SnapshotLoadHugePageConfig, SnapshotType,
+ };
++#[cfg(not(target_arch = "riscv64"))]
+ use vmm::vmm_config::vsock::VsockDeviceConfig;
+ use vmm::vstate::memory::test_utils::into_region_ext;
+ use vmm::vstate::memory::{
+     Bytes, GuestAddress, GuestMemoryExtension, GuestMemoryRegion, MemfdBacking,
+ };
++#[cfg(target_arch = "riscv64")]
++use vmm::vstate::memory::{GuestMemoryRegionState, GuestRegionType};
++#[cfg(target_arch = "riscv64")]
++use vmm::vstate::vcpu::{VcpuError, VcpuState};
+ use vmm::{DumpCpuConfigError, EventManager, FcExitCode, Vmm};
+ use vmm_sys_util::tempfile::TempFile;
+ 
++#[cfg(target_arch = "riscv64")]
++const PCI_ENABLED_VALUES: [bool; 1] = [false];
++#[cfg(not(target_arch = "riscv64"))]
++const PCI_ENABLED_VALUES: [bool; 2] = [false, true];
++
  #[allow(unused_mut, unused_variables)]
  fn check_booted_microvm(vmm: Arc<Mutex<Vmm>>, mut evmgr: EventManager) {
      // On x86_64, the vmm should exit once its workload completes and signals the exit event.
@@ -2778,7 +3468,16 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
      vmm.lock().unwrap().stop(FcExitCode::Ok);
  
      assert_eq!(
-@@ -83,11 +83,11 @@
+@@ -81,7 +108,7 @@
+         assert_eq!(format!("{:?}", vmm_ret.err()), "Some(MissingKernelConfig)");
+     }
+ 
+-    for pci_enabled in [false, true] {
++    for pci_enabled in PCI_ENABLED_VALUES {
+         for memory_hotplug in [false, true] {
+             let (vmm, evmgr) = create_vmm(None, false, true, pci_enabled, memory_hotplug);
+             check_booted_microvm(vmm, evmgr);
+@@ -96,11 +123,11 @@
  
      // The microVM should be able to resume and exit successfully.
      // On x86_64, the vmm should exit once its workload completes and signals the exit event.
@@ -2792,21 +3491,350 @@ Upstream port: 910b4f40b3367f720d6508fbad8a89bd968e7078
      vmm.lock().unwrap().stop(FcExitCode::Ok);
      assert_eq!(
          vmm.lock().unwrap().shutdown_exit_code(),
-@@ -172,6 +172,17 @@
+@@ -110,7 +137,7 @@
+ 
+ #[test]
+ fn test_build_microvm() {
+-    for pci_enabled in [false, true] {
++    for pci_enabled in PCI_ENABLED_VALUES {
+         for memory_hotplug in [false, true] {
+             let (vmm, evmgr) = create_vmm(None, false, false, pci_enabled, memory_hotplug);
+             check_build_microvm(vmm, evmgr);
+@@ -141,7 +168,7 @@
+ 
+ #[test]
+ fn test_pause_resume_microvm() {
+-    for pci_enabled in [false, true] {
++    for pci_enabled in PCI_ENABLED_VALUES {
+         for memory_hotplug in [false, true] {
+             // Tests that pausing and resuming a microVM work as expected.
+             let (vmm, _) = create_vmm(None, false, true, pci_enabled, memory_hotplug);
+@@ -234,27 +261,157 @@
  }
  
  #[test]
+-fn test_disallow_snapshots_without_pausing() {
+-    let (vmm, _) = default_vmm(Some(NOISY_KERNEL_IMAGE));
+-    let vm_info = VmInfo {
+-        mem_size_mib: 1u64,
+-        ..Default::default()
+-    };
+-
+-    // Verify snapshotting while running is not allowed.
 +#[cfg(target_arch = "riscv64")]
-+fn test_riscv_snapshot_returns_error_without_device_state_panic() {
++fn test_riscv_snapshot_creation_returns_error_early() {
 +    let (vmm, _) = default_vmm_no_boot(None);
+     assert!(matches!(
+         vmm.lock().unwrap().can_snapshot(SnapshotType::Full),
+-        Err(MicrovmStateError::NotAllowed(_))
++        Err(MicrovmStateError::NotAllowed(message))
++            if message == "Snapshots are not supported on RISC-V"
++    ));
 +    assert!(matches!(
 +        vmm.lock().unwrap().save_state(&VmInfo::default()),
 +        Err(MicrovmStateError::NotAllowed(message))
 +            if message == "Snapshots are not supported on RISC-V"
+     ));
+ 
+-    // Pause microVM.
+-    vmm.lock().unwrap().pause_vm().unwrap();
+-    // It is now allowed.
+-    vmm.lock()
+-        .unwrap()
+-        .can_snapshot(SnapshotType::Full)
++    let snapshot_file = TempFile::new().unwrap();
++    let memory_file = TempFile::new().unwrap();
++    let mut controller = RuntimeApiController::new(vmm);
++    let mut event_manager = EventManager::new().unwrap();
++    let result = controller.handle_request(
++        VmmAction::CreateSnapshot(CreateSnapshotParams {
++            snapshot_type: SnapshotType::Full,
++            snapshot_path: snapshot_file.as_path().to_path_buf(),
++            mem_file_path: memory_file.as_path().to_path_buf(),
++            sync_snapshot_files: true,
++        }),
++        &mut event_manager,
++    );
++    assert!(matches!(
++        result,
++        Err(VmmActionError::CreateSnapshot(
++            CreateSnapshotError::MicrovmState(
++                MicrovmStateError::NotAllowed(message)
++            )
++        )) if message == "Snapshots are not supported on RISC-V"
 +    ));
 +}
 +
 +#[test]
- fn test_disallow_snapshots_without_pausing() {
-     let (vmm, _) = default_vmm(Some(NOISY_KERNEL_IMAGE));
-     let vm_info = VmInfo {
++#[cfg(target_arch = "riscv64")]
++fn test_riscv_snapshot_restore_returns_unsupported_error() {
++    let page_size = host_page_size();
++    let mut microvm_state = MicrovmState::default();
++    microvm_state.vm_info.mem_size_mib = 1;
++    microvm_state.vcpu_states.push(VcpuState::default());
++    microvm_state.vm_state.memory.regions.push(GuestMemoryRegionState {
++        base_address: DRAM_MEM_START,
++        size: page_size,
++        region_type: GuestRegionType::Dram,
++        plugged: vec![true],
++    });
++
++    let snapshot_file = TempFile::new().unwrap();
++    Snapshot::new(&microvm_state)
++        .save(&mut snapshot_file.as_file())
+         .unwrap();
+-    vmm.lock().unwrap().save_state(&vm_info).unwrap();
++    let memory_file = TempFile::new().unwrap();
++    memory_file
++        .as_file()
++        .set_len(page_size as u64)
++        .unwrap();
++
++    let empty_seccomp_filters = get_empty_filters();
++    let mut vm_resources = VmResources::default();
++    let mut event_manager = EventManager::new().unwrap();
++    let mut controller = PrebootApiController::new(
++        &empty_seccomp_filters,
++        InstanceInfo::default(),
++        &mut vm_resources,
++        &mut event_manager,
++    );
++
++    let error = controller
++        .handle_preboot_request(VmmAction::LoadSnapshot(LoadSnapshotParams {
++            snapshot_path: snapshot_file.as_path().to_path_buf(),
++            mem_backend: MemBackendConfig {
++                backend_path: memory_file.as_path().to_path_buf(),
++                backend_type: MemBackendType::File,
++            },
++            track_dirty_pages: false,
++            resume_vm: false,
++            network_overrides: vec![],
++            vsock_override: None,
++            drive_overrides: vec![],
++            pmem_overrides: vec![],
++            clock_realtime: false,
++            huge_pages: SnapshotLoadHugePageConfig::Snapshot,
++        }))
++        .unwrap_err();
++
++    assert!(matches!(
++        error,
++        VmmActionError::LoadSnapshot(LoadSnapshotError::RestoreFromSnapshot(
++            RestoreFromSnapshotError::Build(
++                BuildMicrovmFromSnapshotError::RestoreState(
++                    KvmVmError::SnapshotUnsupported
++                )
++            )
++        ))
++    ));
++}
++
++#[test]
++fn test_disallow_snapshots_without_pausing() {
++    let (vmm, _) = default_vmm(Some(NOISY_KERNEL_IMAGE));
++
++    #[cfg(not(target_arch = "riscv64"))]
++    {
++        let vm_info = VmInfo {
++            mem_size_mib: 1u64,
++            ..Default::default()
++        };
++
++        // Verify snapshotting while running is not allowed.
++        assert!(matches!(
++            vmm.lock().unwrap().can_snapshot(SnapshotType::Full),
++            Err(MicrovmStateError::NotAllowed(_))
++        ));
++
++        // Pause microVM.
++        vmm.lock().unwrap().pause_vm().unwrap();
++        // It is now allowed.
++        vmm.lock()
++            .unwrap()
++            .can_snapshot(SnapshotType::Full)
++            .unwrap();
++        vmm.lock()
++            .unwrap()
++            .save_state(&vm_info)
++            .unwrap();
++    }
++    #[cfg(target_arch = "riscv64")]
++    {
++        // Snapshots remain unsupported both before and after pausing.
++        assert!(matches!(
++            vmm.lock().unwrap().can_snapshot(SnapshotType::Full),
++            Err(MicrovmStateError::NotAllowed(message))
++                if message == "Snapshots are not supported on RISC-V"
++        ));
++        vmm.lock().unwrap().pause_vm().unwrap();
++        assert!(matches!(
++            vmm.lock().unwrap().can_snapshot(SnapshotType::Full),
++            Err(MicrovmStateError::NotAllowed(message))
++                if message == "Snapshots are not supported on RISC-V"
++        ));
++        assert!(matches!(
++            vmm.lock().unwrap().save_state(&VmInfo::default()),
++            Err(MicrovmStateError::NotAllowed(message))
++                if message == "Snapshots are not supported on RISC-V"
++        ));
++    }
++
+     // Stop.
+     vmm.lock().unwrap().stop(FcExitCode::Ok);
+ }
+@@ -263,8 +420,17 @@
+ fn test_disallow_dump_cpu_config_without_pausing() {
+     let (vmm, _) = default_vmm_no_boot(Some(NOISY_KERNEL_IMAGE));
+ 
+-    // This call should succeed since the microVM is in the paused state before boot.
++    // This call succeeds since the microVM is in the paused state before boot.
++    // x86_64/aarch64 dump their configuration, while RISC-V reports unsupported.
++    #[cfg(not(target_arch = "riscv64"))]
+     vmm.lock().unwrap().dump_cpu_config().unwrap();
++    #[cfg(target_arch = "riscv64")]
++    assert!(matches!(
++        vmm.lock().unwrap().dump_cpu_config(),
++        Err(DumpCpuConfigError::DumpCpuConfig(VcpuError::VcpuResponse(
++            KvmVcpuError::UnsupportedOperation
++        )))
++    ));
+ 
+     // Boot the microVM.
+     vmm.lock().unwrap().resume_vm().unwrap();
+@@ -279,6 +445,7 @@
+     vmm.lock().unwrap().stop(FcExitCode::Ok);
+ }
+ 
++#[cfg(not(target_arch = "riscv64"))]
+ fn verify_create_snapshot(
+     is_diff: bool,
+     pci_enabled: bool,
+@@ -355,6 +522,7 @@
+     (snapshot_file, memory_file)
+ }
+ 
++#[cfg(not(target_arch = "riscv64"))]
+ fn verify_load_snapshot(
+     snapshot_file: TempFile,
+     memory_file: TempFile,
+@@ -409,6 +577,7 @@
+ }
+ 
+ #[test]
++#[cfg(not(target_arch = "riscv64"))]
+ fn test_create_and_load_snapshot() {
+     for diff_snap in [false, true] {
+         for pci_enabled in [false, true] {
+@@ -431,6 +600,7 @@
+ }
+ 
+ /// Register IDs saved for the first vCPU, in snapshot order.
++#[cfg(not(target_arch = "riscv64"))]
+ fn saved_vcpu_register_ids(microvm_state: &MicrovmState) -> Vec<u64> {
+     let vcpu_state = &microvm_state.vcpu_states[0];
+     #[cfg(target_arch = "x86_64")]
+@@ -454,6 +624,7 @@
+ const REMOVED_REGISTER_ID: u64 = TTBR1_EL1;
+ 
+ /// Removes a host register and changes the order of the remaining registers on every vCPU.
++#[cfg(not(target_arch = "riscv64"))]
+ fn remove_and_reorder_saved_vcpu_registers(microvm_state: &mut MicrovmState) {
+     for vcpu_state in &mut microvm_state.vcpu_states {
+         #[cfg(target_arch = "x86_64")]
+@@ -490,6 +661,7 @@
+ }
+ 
+ /// Takes a full snapshot of a paused microVM. Returns the saved state and the memory file.
++#[cfg(not(target_arch = "riscv64"))]
+ fn snapshot_paused_microvm(
+     vmm: &Arc<Mutex<Vmm>>,
+     event_manager: &mut EventManager,
+@@ -512,6 +684,7 @@
+ }
+ 
+ /// Loads a snapshot without resuming the microVM.
++#[cfg(not(target_arch = "riscv64"))]
+ fn load_paused_microvm(
+     snapshot_file: &TempFile,
+     memory_file: &TempFile,
+@@ -546,6 +719,7 @@
+ }
+ 
+ #[test]
++#[cfg(not(target_arch = "riscv64"))]
+ fn test_snapshot_keeps_restored_vcpu_register_set() {
+     let (vmm, mut event_manager) = default_vmm(Some(NOISY_KERNEL_IMAGE));
+     RuntimeApiController::new(vmm.clone())
+@@ -579,6 +753,7 @@
+ }
+ 
+ /// Guest counter saved for the first vCPU: the TSC on x86_64, the virtual counter on aarch64.
++#[cfg(not(target_arch = "riscv64"))]
+ fn saved_guest_counter(microvm_state: &MicrovmState) -> u64 {
+     let vcpu_state = &microvm_state.vcpu_states[0];
+     #[cfg(target_arch = "x86_64")]
+@@ -597,6 +772,7 @@
+ }
+ 
+ #[test]
++#[cfg(not(target_arch = "riscv64"))]
+ fn test_paused_load_hides_pause_from_guest() {
+     const PAUSE: Duration = Duration::from_secs(2);
+ 
+@@ -679,6 +855,7 @@
+ }
+ 
+ #[test]
++#[cfg(not(target_arch = "riscv64"))]
+ fn test_load_snapshot_huge_pages_override() {
+     let (snapshot_file, memory_file) = verify_create_snapshot(false, false, false);
+ 
+@@ -690,6 +867,7 @@
+ }
+ 
+ #[test]
++#[cfg(not(target_arch = "riscv64"))]
+ fn test_load_snapshot_rejects_hugetlbfs_with_file_backend() {
+     let (snapshot_file, memory_file) = verify_create_snapshot(false, false, false);
+     let mut event_manager = EventManager::new().unwrap();
+@@ -731,6 +909,7 @@
+ }
+ 
+ #[test]
++#[cfg(not(target_arch = "riscv64"))]
+ fn test_snapshot_load_sanity_checks() {
+     let microvm_state = get_microvm_state_from_snapshot(false);
+     check_snapshot(microvm_state);
+@@ -738,6 +917,7 @@
+     check_snapshot(microvm_state);
+ }
+ 
++#[cfg(not(target_arch = "riscv64"))]
+ fn check_snapshot(mut microvm_state: MicrovmState) {
+     use vmm::persist::SnapShotStateSanityCheckError;
+     snapshot_state_sanity_check(&microvm_state).unwrap();
+@@ -752,6 +932,7 @@
+     );
+ }
+ 
++#[cfg(not(target_arch = "riscv64"))]
+ fn get_microvm_state_from_snapshot(pci_enabled: bool) -> MicrovmState {
+     // Create a diff snapshot
+     let (snapshot_file, _) = verify_create_snapshot(true, pci_enabled, false);
+@@ -761,6 +942,7 @@
+     Snapshot::load(&mut snapshot_file.as_file()).unwrap().data
+ }
+ 
++#[cfg(not(target_arch = "riscv64"))]
+ fn verify_load_snap_disallowed_after_boot_resources(res: VmmAction, res_name: &str) {
+     let (snapshot_file, memory_file) = verify_create_snapshot(false, false, false);
+ 
+@@ -805,6 +987,7 @@
+ }
+ 
+ #[test]
++#[cfg(not(target_arch = "riscv64"))]
+ fn test_preboot_load_snap_disallowed_after_boot_resources() {
+     let tmp_file = TempFile::new().unwrap();
+     let tmp_file = tmp_file.as_path().to_str().unwrap().to_string();
