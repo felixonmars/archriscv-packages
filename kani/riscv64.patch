@@ -1,0 +1,23 @@
+--- PKGBUILD
++++ PKGBUILD
+@@ -43,11 +43,14 @@
+ 
+ build() {
+   cd "${_src}"
++  # GNU BFD rejects --icf=safe from the devtools Rust flags.
++  export RUSTFLAGS+=" -C link-arg=-fuse-ld=lld"
+   cargo build --frozen --release --all-features
+ }
+ 
+ check() {
+   cd "${_src}"
++  export RUSTFLAGS+=" -C link-arg=-fuse-ld=lld"
+   cargo test --frozen --all-features
+ }
+ 
+@@ -65,3 +68,5 @@
+ }
+ 
+ # vim:set ts=2 sw=2 et:
++
++makedepends+=('lld')
