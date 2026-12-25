@@ -1,19 +1,20 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -40,6 +40,12 @@
- 
+@@ -60,6 +60,12 @@
  prepare() {
-+  # C char is unsigned on RISC-V; backport the lilv UI callback fix.
-+  patch -Np1 -d lilv-0.2.4 -i "$srcdir/lilv-c-char.patch"
-+
-   cd "$pkgname"
+   _srcenv
  
++  # C char is unsigned on RISC-V; backport the lilv UI callback fix.
++  patch -Np1 -d ../lilv-0.2.4 -i "$srcdir/lilv-c-char.patch"
++
 +  echo -e "\n[patch.crates-io]\nlilv = { path = '../lilv-0.2.4' }" >> Cargo.toml
 +  cargo update -p lilv
 +
    # download dependencies
    cargo fetch --locked --target host-tuple
-@@ -66,2 +72,9 @@
+ }
+@@ -85,3 +91,10 @@
+   # license
    install -vDm644 -t "$pkgdir/usr/share/licenses/$pkgname" LICENSE
  }
 +
