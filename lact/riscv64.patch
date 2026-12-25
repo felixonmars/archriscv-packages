@@ -1,0 +1,13 @@
+--- PKGBUILD
++++ PKGBUILD
+@@ -75,7 +75,9 @@
+ check() {
+   cd "LACT"
+   CFLAGS+=' -ffat-lto-objects'
+-  cargo test --frozen --workspace --verbose
++  # tests::apply_settings mounts mock sysfs through FUSE, but /dev/fuse
++  # is not available in the build chroot.
++  cargo test --frozen --workspace --verbose -- --skip tests::apply_settings
+ }
+ 
+ package_lact() {
