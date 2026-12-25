@@ -1,0 +1,611 @@
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -9,7 +9,7 @@
+ checksum = "dfbe277e56a376000877090da837660b4427aad530e3028d44e0bffe4f89a1c1"
+ dependencies = [
+  "fallible-iterator",
+- "gimli",
++ "gimli 0.31.1",
+ ]
+ 
+ [[package]]
+@@ -661,14 +661,13 @@
+ 
+ [[package]]
+ name = "framehop"
+-version = "0.13.2"
++version = "0.17.3"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "59bdf491caf8284489b65c99366d0f88393709b8214e4ccff2f55d9892da7713"
++checksum = "8900ed2d6eb9ba0288d5407360d7627c84d1e941e681905f6aa72dc8c78fd6a4"
+ dependencies = [
+  "arrayvec",
+  "cfg-if",
+- "fallible-iterator",
+- "gimli",
++ "gimli 0.33.0",
+  "macho-unwind-info",
+  "pe-unwind-info",
+ ]
+@@ -835,6 +834,15 @@
+ ]
+ 
+ [[package]]
++name = "gimli"
++version = "0.33.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0bf7f043f89559805f8c7cacc432749b2fa0d0a0a9ee46ce47164ed5ba7f126c"
++dependencies = [
++ "stable_deref_trait",
++]
++
++[[package]]
+ name = "h2"
+ version = "0.4.7"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -1578,15 +1586,15 @@
+ 
+ [[package]]
+ name = "pe-unwind-info"
+-version = "0.3.0"
++version = "0.6.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "11fe3d7d11dde0fd142bf734ae5d645a4c62ede7c188bccc73dec5082359ff84"
++checksum = "e33c6dbf1a8fb7f71742cd70f5e9f0986e60b2d19dc0b28d9ca0d1323259274a"
+ dependencies = [
+  "arrayvec",
+  "bitflags",
+- "thiserror 1.0.69",
+- "zerocopy 0.7.35",
+- "zerocopy-derive 0.7.35",
++ "thiserror 2.0.11",
++ "zerocopy 0.8.14",
++ "zerocopy-derive 0.8.14",
+ ]
+ 
+ [[package]]
+@@ -2190,7 +2198,7 @@
+  "elsa",
+  "flate2",
+  "futures",
+- "gimli",
++ "gimli 0.31.1",
+  "linux-perf-data",
+  "lzma-rs",
+  "macho-unwind-info",
+--- a/samply/Cargo.toml
++++ b/samply/Cargo.toml
+@@ -13,7 +13,7 @@
+ 
+ fxprof-processed-profile = { version = "0.8", path = "../fxprof-processed-profile" }
+ # framehop = { path = "../../framehop" }
+-framehop = "0.13"
++framehop = "0.17"
+ # linux-perf-data = { path = "../../linux-perf-data" }
+ linux-perf-data = "0.10.1"
+ 
+--- a/samply/src/import/perf.rs
++++ b/samply/src/import/perf.rs
+@@ -4,14 +4,14 @@
+ use std::path::PathBuf;
+ use std::time::SystemTime;
+ 
+-use framehop::{Module, Unwinder};
++use framehop::{Arch, Cache};
+ use fxprof_processed_profile::{Profile, ReferenceTimestamp};
+ use linux_perf_data::{linux_perf_event_reader, DsoInfo, DsoKey, PerfFileReader, PerfFileRecord};
+ use linux_perf_event_reader::EventRecord;
+ 
+ use crate::linux_shared::{
+-    ConvertRegs, ConvertRegsAarch64, ConvertRegsX86_64, Converter, EventInterpretation, KnownEvent,
+-    MmapRangeOrVec,
++    ConvertRegs, ConvertRegsAarch64, ConvertRegsRiscv64, ConvertRegsX86_64, Converter,
++    EventInterpretation, KnownEvent,
+ };
+ use crate::shared::recording_props::ProfileCreationProps;
+ 
+@@ -38,7 +38,18 @@
+     let profile = match arch {
+         Some("aarch64") => {
+             let cache = framehop::aarch64::CacheAarch64::new();
+-            convert_impl::<framehop::aarch64::UnwinderAarch64<MmapRangeOrVec>, ConvertRegsAarch64, _>(
++            convert_impl::<framehop::aarch64::ArchAarch64, ConvertRegsAarch64, _>(
++                perf_file,
++                file_mod_time,
++                binary_lookup_dirs,
++                aux_file_lookup_dirs,
++                cache,
++                profile_creation_props,
++            )
++        }
++        Some("riscv64") => {
++            let cache = framehop::riscv64::CacheRiscv64::new();
++            convert_impl::<framehop::riscv64::ArchRiscv64, ConvertRegsRiscv64, _>(
+                 perf_file,
+                 file_mod_time,
+                 binary_lookup_dirs,
+@@ -55,7 +66,7 @@
+                 );
+             }
+             let cache = framehop::x86_64::CacheX86_64::new();
+-            convert_impl::<framehop::x86_64::UnwinderX86_64<MmapRangeOrVec>, ConvertRegsX86_64, _>(
++            convert_impl::<framehop::x86_64::ArchX86_64, ConvertRegsX86_64, _>(
+                 perf_file,
+                 file_mod_time,
+                 binary_lookup_dirs,
+@@ -68,17 +79,17 @@
+     Ok(profile)
+ }
+ 
+-fn convert_impl<U, C, R>(
++fn convert_impl<A, C, R>(
+     file: PerfFileReader<R>,
+     file_mod_time: Option<SystemTime>,
+     binary_lookup_dirs: Vec<PathBuf>,
+     aux_file_lookup_dirs: Vec<PathBuf>,
+-    cache: U::Cache,
++    cache: Cache<A>,
+     profile_creation_props: ProfileCreationProps,
+ ) -> Profile
+ where
+-    U: Unwinder<Module = Module<MmapRangeOrVec>> + Default,
+-    C: ConvertRegs<UnwindRegs = U::UnwindRegs>,
++    A: Arch,
++    C: ConvertRegs<UnwindRegs = A::UnwindRegs>,
+     R: Read,
+ {
+     let PerfFileReader {
+@@ -164,7 +175,7 @@
+         (initial_profile_name, Some(profile_name_postfix))
+     };
+ 
+-    let mut converter = Converter::<U>::new(
++    let mut converter = Converter::<A>::new(
+         &profile_creation_props,
+         reference_timestamp,
+         &profile_name,
+--- a/samply/src/linux/profiler.rs
++++ b/samply/src/linux/profiler.rs
+@@ -20,9 +20,7 @@
+ use super::proc_maps;
+ use super::process::SuspendedLaunchedProcess;
+ use crate::linux_shared::vdso::VdsoObject;
+-use crate::linux_shared::{
+-    ConvertRegs, Converter, EventInterpretation, MmapRangeOrVec, OffCpuIndicator,
+-};
++use crate::linux_shared::{ConvertRegs, Converter, EventInterpretation, OffCpuIndicator};
+ use crate::server::{start_server_main, ServerProps};
+ use crate::shared::ctrl_c::CtrlC;
+ use crate::shared::recording_props::{
+@@ -37,6 +35,9 @@
+ #[cfg(target_arch = "aarch64")]
+ pub type ConvertRegsNative = crate::linux_shared::ConvertRegsAarch64;
+ 
++#[cfg(target_arch = "riscv64")]
++pub type ConvertRegsNative = crate::linux_shared::ConvertRegsRiscv64;
++
+ pub fn start_recording(
+     recording_mode: RecordingMode,
+     recording_props: RecordingProps,
+@@ -361,7 +362,7 @@
+ fn make_converter(
+     interval: Duration,
+     profile_creation_props: ProfileCreationProps,
+-) -> Converter<framehop::UnwinderNative<MmapRangeOrVec, framehop::MayAllocateDuringUnwind>> {
++) -> Converter<framehop::ArchNative> {
+     let interval_nanos = if interval.as_nanos() > 0 {
+         interval.as_nanos() as u64
+     } else {
+@@ -386,9 +387,7 @@
+         event_names: vec!["cycles".to_string()],
+     };
+ 
+-    let mut converter = Converter::<
+-        framehop::UnwinderNative<MmapRangeOrVec, framehop::MayAllocateDuringUnwind>,
+-    >::new(
++    let mut converter = Converter::<framehop::ArchNative>::new(
+         &profile_creation_props,
+         ReferenceTimestamp::from_system_time(SystemTime::now()),
+         profile_creation_props.profile_name(),
+@@ -413,9 +412,7 @@
+     interval: Duration,
+     pid: u32,
+     attach_mode: AttachMode,
+-    converter: &mut Converter<
+-        framehop::UnwinderNative<MmapRangeOrVec, framehop::MayAllocateDuringUnwind>,
+-    >,
++    converter: &mut Converter<framehop::ArchNative>,
+ ) -> PerfGroup {
+     let interval_nanos = if interval.as_nanos() > 0 {
+         interval.as_nanos() as u64
+@@ -575,9 +572,7 @@
+ #[allow(clippy::too_many_arguments)]
+ fn run_profiler(
+     mut perf: PerfGroup,
+-    mut converter: Converter<
+-        framehop::UnwinderNative<MmapRangeOrVec, framehop::MayAllocateDuringUnwind>,
+-    >,
++    mut converter: Converter<framehop::ArchNative>,
+     output_filename: &Path,
+     _time_limit: Option<Duration>,
+     more_processes_request_receiver: Receiver<SamplerRequest>,
+--- a/samply/src/linux_shared/convert_regs.rs
++++ b/samply/src/linux_shared/convert_regs.rs
+@@ -1,4 +1,5 @@
+ use framehop::aarch64::UnwindRegsAarch64;
++use framehop::riscv64::UnwindRegsRiscv64;
+ use framehop::x86_64::UnwindRegsX86_64;
+ use linux_perf_data::linux_perf_event_reader;
+ use linux_perf_event_reader::constants::{
+@@ -7,6 +8,13 @@
+ };
+ use linux_perf_event_reader::Regs;
+ 
++// Not yet provided by linux-perf-event-reader.
++// From arch/riscv/include/uapi/asm/perf_regs.h.
++const PERF_REG_RISCV_PC: u64 = 0;
++const PERF_REG_RISCV_RA: u64 = 1;
++const PERF_REG_RISCV_SP: u64 = 2;
++const PERF_REG_RISCV_S0: u64 = 8;
++
+ pub trait ConvertRegs {
+     type UnwindRegs;
+     fn convert_regs(regs: &Regs) -> (u64, u64, Self::UnwindRegs);
+@@ -50,3 +58,23 @@
+             | 1 << PERF_REG_ARM64_X29
+     }
+ }
++
++pub struct ConvertRegsRiscv64;
++impl ConvertRegs for ConvertRegsRiscv64 {
++    type UnwindRegs = UnwindRegsRiscv64;
++    fn convert_regs(regs: &Regs) -> (u64, u64, UnwindRegsRiscv64) {
++        let ip = regs.get(PERF_REG_RISCV_PC).unwrap();
++        let ra = regs.get(PERF_REG_RISCV_RA).unwrap();
++        let sp = regs.get(PERF_REG_RISCV_SP).unwrap();
++        let fp = regs.get(PERF_REG_RISCV_S0).unwrap();
++        let regs = UnwindRegsRiscv64::new(ra, sp, fp);
++        (ip, sp, regs)
++    }
++
++    fn regs_mask() -> u64 {
++        1 << PERF_REG_RISCV_PC
++            | 1 << PERF_REG_RISCV_RA
++            | 1 << PERF_REG_RISCV_SP
++            | 1 << PERF_REG_RISCV_S0
++    }
++}
+--- a/samply/src/linux_shared/converter.rs
++++ b/samply/src/linux_shared/converter.rs
+@@ -5,7 +5,7 @@
+ 
+ use byteorder::LittleEndian;
+ use debugid::DebugId;
+-use framehop::{ExplicitModuleSectionInfo, FrameAddress, Module, Unwinder};
++use framehop::{Arch, Cache, ExplicitModuleSectionInfo, FrameAddress, Module, Unwinder};
+ use fxprof_processed_profile::{
+     CategoryColor, CategoryHandle, CategoryPairHandle, CpuDelta, LibraryHandle, LibraryInfo,
+     MarkerFieldFlags, MarkerFieldFormat, MarkerTiming, Profile, ReferenceTimestamp,
+@@ -58,13 +58,10 @@
+ };
+ use crate::shared::utils::open_file_with_fallback;
+ 
+-pub struct Converter<U>
+-where
+-    U: Unwinder<Module = Module<MmapRangeOrVec>> + Default,
+-{
+-    cache: U::Cache,
++pub struct Converter<A: Arch> {
++    cache: Cache<A>,
+     profile: Profile,
+-    processes: Processes<U>,
++    processes: Processes<A>,
+     timestamp_converter: TimestampConverter,
+     current_sample_time: u64,
+     build_ids: HashMap<DsoKey, DsoInfo>,
+@@ -114,10 +111,7 @@
+ 
+ const DEFAULT_OFF_CPU_SAMPLING_INTERVAL_NS: u64 = 1_000_000; // 1ms
+ 
+-impl<U> Converter<U>
+-where
+-    U: Unwinder<Module = Module<MmapRangeOrVec>> + Default,
+-{
++impl<A: Arch> Converter<A> {
+     #[allow(clippy::too_many_arguments)]
+     pub fn new(
+         profile_creation_props: &ProfileCreationProps,
+@@ -127,7 +121,7 @@
+         linux_version: Option<&str>,
+         first_sample_time: u64,
+         endian: Endianness,
+-        cache: U::Cache,
++        cache: Cache<A>,
+         binary_lookup_dirs: Vec<PathBuf>,
+         aux_file_lookup_dirs: Vec<PathBuf>,
+         interpretation: EventInterpretation,
+@@ -300,7 +294,7 @@
+         self.profile.set_os_name(os_name);
+     }
+ 
+-    pub fn handle_main_event_sample<C: ConvertRegs<UnwindRegs = U::UnwindRegs>>(
++    pub fn handle_main_event_sample<C: ConvertRegs<UnwindRegs = A::UnwindRegs>>(
+         &mut self,
+         e: &SampleRecord,
+     ) {
+@@ -430,7 +424,7 @@
+         }
+     }
+ 
+-    pub fn handle_sched_switch_sample<C: ConvertRegs<UnwindRegs = U::UnwindRegs>>(
++    pub fn handle_sched_switch_sample<C: ConvertRegs<UnwindRegs = A::UnwindRegs>>(
+         &mut self,
+         e: &SampleRecord,
+     ) {
+@@ -501,7 +495,7 @@
+         }
+     }
+ 
+-    pub fn handle_rss_stat_sample<C: ConvertRegs<UnwindRegs = U::UnwindRegs>>(
++    pub fn handle_rss_stat_sample<C: ConvertRegs<UnwindRegs = A::UnwindRegs>>(
+         &mut self,
+         e: &SampleRecord,
+     ) {
+@@ -588,7 +582,7 @@
+         );
+     }
+ 
+-    pub fn handle_other_event_sample<C: ConvertRegs<UnwindRegs = U::UnwindRegs>>(
++    pub fn handle_other_event_sample<C: ConvertRegs<UnwindRegs = A::UnwindRegs>>(
+         &mut self,
+         e: &SampleRecord,
+         attr_index: usize,
+@@ -662,10 +656,10 @@
+     ///    bytes on the stack are just copied into the perf.data file, and we
+     ///    need to do the unwinding now, based on the register values in
+     ///    `e.user_regs` and the raw stack bytes in `e.user_stack`.
+-    fn get_sample_stack<C: ConvertRegs<UnwindRegs = U::UnwindRegs>>(
++    fn get_sample_stack<C: ConvertRegs<UnwindRegs = A::UnwindRegs>>(
+         e: &SampleRecord,
+-        unwinder: &U,
+-        cache: &mut U::Cache,
++        unwinder: &Unwinder<A, MmapRangeOrVec>,
++        cache: &mut Cache<A>,
+         stack: &mut Vec<StackFrame>,
+         fold_recursive_prefix: bool,
+         call_chain_return_addresses_are_preadjusted: bool,
+@@ -1716,6 +1710,11 @@
+             debug_frame: None,
+             text_segment_svma: None,
+             text_segment: None,
++            pdata: None,
++            rdata_svma: None,
++            rdata: None,
++            xdata_svma: None,
++            xdata: None,
+         }
+     }
+ 
+--- a/samply/src/linux_shared/mod.rs
++++ b/samply/src/linux_shared/mod.rs
+@@ -16,8 +16,9 @@
+ #[allow(unused)]
+ pub mod vdso;
+ 
+-pub use convert_regs::{ConvertRegs, ConvertRegsAarch64, ConvertRegsX86_64};
++pub use convert_regs::{
++    ConvertRegs, ConvertRegsAarch64, ConvertRegsRiscv64, ConvertRegsX86_64,
++};
+ pub use converter::Converter;
+ #[allow(unused)]
+ pub use event_interpretation::{EventInterpretation, KnownEvent, OffCpuIndicator};
+-pub use mmap_range_or_vec::MmapRangeOrVec;
+--- a/samply/src/linux_shared/process.rs
++++ b/samply/src/linux_shared/process.rs
+@@ -1,11 +1,12 @@
+ use std::path::{Path, PathBuf};
+ 
+-use framehop::Unwinder;
++use framehop::{Arch, Unwinder};
+ use fxprof_processed_profile::{
+     CounterHandle, FrameInfo, LibraryHandle, MarkerTiming, ProcessHandle, Profile, ThreadHandle,
+     Timestamp,
+ };
+ 
++use super::mmap_range_or_vec::MmapRangeOrVec;
+ use super::process_threads::ProcessThreads;
+ use super::thread::Thread;
+ use crate::shared::jit_category_manager::JitCategoryManager;
+@@ -21,9 +22,9 @@
+ use crate::shared::timestamp_converter::TimestampConverter;
+ use crate::shared::unresolved_samples::UnresolvedSamples;
+ 
+-pub struct Process<U> {
++pub struct Process<A: Arch> {
+     pub profile_process: ProcessHandle,
+-    pub unwinder: U,
++    pub unwinder: Unwinder<A, MmapRangeOrVec>,
+     pub jitdump_manager: JitDumpManager,
+     pub lib_mapping_ops: LibMappingOpQueue,
+     pub name: Option<String>,
+@@ -40,15 +41,12 @@
+     pub mem_counter: Option<CounterHandle>,
+ }
+ 
+-pub struct ProcessForkData<U> {
+-    unwinder: U,
++pub struct ProcessForkData<A: Arch> {
++    unwinder: Unwinder<A, MmapRangeOrVec>,
+     lib_mapping_ops: LibMappingOpQueue,
+ }
+ 
+-impl<U> Process<U>
+-where
+-    U: Unwinder + Default,
+-{
++impl<A: Arch> Process<A> {
+     #[allow(clippy::too_many_arguments)]
+     pub fn new(
+         pid: i32,
+@@ -63,7 +61,7 @@
+     ) -> Self {
+         Self {
+             profile_process: process_handle,
+-            unwinder: U::default(),
++            unwinder: Unwinder::default(),
+             jitdump_manager: JitDumpManager::new(unlink_aux_files, should_emit_jit_markers),
+             lib_mapping_ops: Default::default(),
+             name: name.clone(),
+@@ -89,7 +87,7 @@
+     }
+ 
+     /// Called when this process forks and creates a child process.
+-    pub fn clone_fork_data(&self) -> ProcessForkData<U> {
++    pub fn clone_fork_data(&self) -> ProcessForkData<A> {
+         ProcessForkData {
+             unwinder: self.unwinder.clone(),
+             lib_mapping_ops: self.lib_mapping_ops.clone(),
+@@ -97,7 +95,7 @@
+     }
+ 
+     /// Called on the child process that was created by the fork.
+-    pub fn adopt_fork_data_from_parent(&mut self, fork_data: ProcessForkData<U>) {
++    pub fn adopt_fork_data_from_parent(&mut self, fork_data: ProcessForkData<A>) {
+         self.unwinder = fork_data.unwinder;
+         self.lib_mapping_ops = fork_data.lib_mapping_ops;
+     }
+@@ -195,7 +193,7 @@
+         jit_category_manager: &mut JitCategoryManager,
+         timestamp_converter: &TimestampConverter,
+     ) -> (ProcessSampleData, Option<(String, ProcessRecyclingData)>) {
+-        self.unwinder = U::default();
++        self.unwinder = Unwinder::default();
+ 
+         let perf_map_mappings = if !self.unresolved_samples.is_empty() {
+             try_load_perf_map(
+--- a/samply/src/linux_shared/processes.rs
++++ b/samply/src/linux_shared/processes.rs
+@@ -1,7 +1,7 @@
+ use std::collections::hash_map::Entry;
+ use std::collections::HashMap;
+ 
+-use framehop::Unwinder;
++use framehop::Arch;
+ use fxprof_processed_profile::{CategoryColor, Profile, Timestamp};
+ 
+ use super::process::Process;
+@@ -13,11 +13,8 @@
+ use crate::shared::timestamp_converter::TimestampConverter;
+ use crate::shared::unresolved_samples::UnresolvedStacks;
+ 
+-pub struct Processes<U>
+-where
+-    U: Unwinder + Default,
+-{
+-    processes_by_pid: HashMap<i32, Process<U>>,
++pub struct Processes<A: Arch> {
++    processes_by_pid: HashMap<i32, Process<A>>,
+ 
+     /// Some() if a thread should be merged into a previously exited
+     /// thread of the same name.
+@@ -33,10 +30,7 @@
+     should_emit_jit_markers: bool,
+ }
+ 
+-impl<U> Processes<U>
+-where
+-    U: Unwinder + Default,
+-{
++impl<A: Arch> Processes<A> {
+     pub fn new(allow_reuse: bool, unlink_aux_data: bool, should_emit_jit_markers: bool) -> Self {
+         let process_recycler = if allow_reuse {
+             Some(ProcessRecycler::new())
+@@ -58,7 +52,7 @@
+         name: Option<String>,
+         start_time: Timestamp,
+         profile: &mut Profile,
+-    ) -> &mut Process<U> {
++    ) -> &mut Process<A> {
+         match self.processes_by_pid.entry(pid) {
+             Entry::Vacant(entry) => {
+                 if let (Some(process_recycler), Some(name_ref)) =
+@@ -145,7 +139,7 @@
+         }
+     }
+ 
+-    pub fn get_by_pid(&mut self, pid: i32, profile: &mut Profile) -> &mut Process<U> {
++    pub fn get_by_pid(&mut self, pid: i32, profile: &mut Profile) -> &mut Process<A> {
+         self.processes_by_pid.entry(pid).or_insert_with(|| {
+             let fake_start_time = Timestamp::from_millis_since_reference(0.0);
+             let process_handle =
+--- a/samply/src/mac/proc_maps.rs
++++ b/samply/src/mac/proc_maps.rs
+@@ -516,16 +516,13 @@
+ }
+ 
+ pub struct StackwalkerRef<'a> {
+-    unwinder: &'a framehop::UnwinderNative<UnwindSectionBytes, framehop::MayAllocateDuringUnwind>,
++    unwinder: &'a framehop::UnwinderNative<UnwindSectionBytes>,
+     cache: &'a mut framehop::CacheNative<framehop::MayAllocateDuringUnwind>,
+ }
+ 
+ impl<'a> StackwalkerRef<'a> {
+     pub fn new(
+-        unwinder: &'a framehop::UnwinderNative<
+-            UnwindSectionBytes,
+-            framehop::MayAllocateDuringUnwind,
+-        >,
++        unwinder: &'a framehop::UnwinderNative<UnwindSectionBytes>,
+         cache: &'a mut framehop::CacheNative<framehop::MayAllocateDuringUnwind>,
+     ) -> Self {
+         Self { unwinder, cache }
+@@ -597,7 +594,6 @@
+ 
+     // println!("begin unwinding for pc 0x{:x} with regs {:?}", pc, regs);
+ 
+-    use framehop::Unwinder;
+     let mut iter = stackwalker
+         .unwinder
+         .iter_frames(pc, regs, stackwalker.cache, &mut read_stack);
+--- a/samply/src/mac/task_profiler.rs
++++ b/samply/src/mac/task_profiler.rs
+@@ -8,7 +8,7 @@
+ use crossbeam_channel::Receiver;
+ use framehop::{
+     CacheNative, ExplicitModuleSectionInfo, FrameAddress, MayAllocateDuringUnwind, Module,
+-    Unwinder, UnwinderNative,
++    UnwinderNative,
+ };
+ use fxprof_processed_profile::debugid::DebugId;
+ use fxprof_processed_profile::{
+@@ -107,7 +107,7 @@
+     main_thread_handle: ThreadHandle,
+     main_thread_label_frame: FrameInfo,
+     ignored_errors: Vec<SamplingError>,
+-    unwinder: UnwinderNative<UnwindSectionBytes, MayAllocateDuringUnwind>,
++    unwinder: UnwinderNative<UnwindSectionBytes>,
+     path_receiver: Receiver<ProcessSpecificPath>,
+     jitdump_manager: JitDumpManager,
+     marker_file_paths: Vec<(ThreadHandle, PathBuf)>,
+@@ -582,6 +582,11 @@
+                 debug_frame,
+                 text_segment_svma,
+                 text_segment,
++                pdata: None,
++                rdata_svma: None,
++                rdata: None,
++                xdata_svma: None,
++                xdata: None,
+             },
+         );
+         self.unwinder.add_module(module);
+--- a/samply-symbols/src/binary_image.rs
++++ b/samply-symbols/src/binary_image.rs
+@@ -345,6 +345,7 @@
+         object::Architecture::Arm => "arm",
+         object::Architecture::Aarch64 => "arm64",
+         object::Architecture::I386 => "x86",
++        object::Architecture::Riscv64 => "riscv64",
+         object::Architecture::X86_64 => "x86_64",
+         _ => return None,
+     };
