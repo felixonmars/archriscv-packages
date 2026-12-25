@@ -1,0 +1,19 @@
+--- PKGBUILD
++++ PKGBUILD
+@@ -54,6 +54,16 @@
+ check() {
+   cd ${pkgname}
+ 
++  # The test edit below dirties the source tree, so Cargo reruns build.rs for
++  # the test target and git-describe --dirty would report 4.10.0-dirty.
++  sed -i 's/describe --always --dirty/describe --always/' \
++    build_tools/git_version_gen.sh
++
++  # Give the escape-cancellation test enough time to resolve Escape standalone;
++  # under load "dw" can otherwise combine with it as Alt+d and invoke Emacs kill-word.
++  sed -i '/# Test escape cancelling count/,/expect_prompt("echo two three")/s/sleep(0\.100)/sleep(0.250)/' \
++    tests/pexpects/bind.py
++
+   cmake --build build --target fish_run_tests
+ }
+ 
