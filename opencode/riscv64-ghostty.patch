@@ -1,0 +1,33 @@
+--- a/build.zig
++++ b/build.zig
+@@ -159,10 +159,15 @@
+         b,
+         &mod,
+     );
++    const libghostty_vt_static_step = b.step(
++        "libghostty-vt-static",
++        "Build and install the libghostty-vt static library",
++    );
+     if (config.is_dep) {
+         // If we're a dependency, we need to install everything as-is
+         // so that dep.artifact("ghostty-vt-static") works.
+         libghostty_vt_static.install(b.getInstallStep());
++        libghostty_vt_static_step.dependOn(libghostty_vt_static.artifact);
+     } else {
+         // If we're not a dependency, we rename the static lib to
+         // be idiomatic. On Windows, we use a distinct name to avoid
+@@ -171,10 +176,12 @@
+             "ghostty-vt-static.lib"
+         else
+             "libghostty-vt.a";
+-        b.getInstallStep().dependOn(&b.addInstallLibFile(
++        const static_install = b.addInstallLibFile(
+             libghostty_vt_static.output,
+             static_lib_name,
+-        ).step);
++        );
++        b.getInstallStep().dependOn(&static_install.step);
++        libghostty_vt_static_step.dependOn(&static_install.step);
+ 
+         if (native_freestanding) {
+             b.getInstallStep().dependOn(&b.addInstallDirectory(.{
