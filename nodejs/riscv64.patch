@@ -1,9 +1,11 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -62,12 +62,34 @@
+@@ -54,10 +54,39 @@
+   '108F52B48DB57BB0CC439B2997B01419BD92F80A' # Ruy Adorno <ruyadorno@hotmail.com>
+ )
  
-   # Adjust test expectations for OpenSSL 4.x.
-   git cherry-pick -n c61ba86ed02dc0c80c51b9333d3fe9e3e4e2f887
++prepare() {
++  cd node
 +
 +  # Fix truncated RISC-V lazy-compilation jumps in large Wasm modules.
 +  patch -Np1 -d deps/v8 -i "$srcdir/v8-wasm-lazy-jump.patch"
@@ -21,10 +23,13 @@
 +  # Let WPT discovery recognize unsupported Wasm SIMD as a skipped suite.
 +  patch -Np1 -i ../wasm-simd-skip.patch
 +
++  # Reset only the stream for oversized header lists with libnghttp2 1.72.
++  patch -Np1 -i "$srcdir/node-http2-nghttp2-1.72.patch"
++
 +  # Ten WPT workers still exhaust Node.js worker heaps on riscv64 builders.
 +  sed -i 's/concurrency = Math.min(10, concurrency);/concurrency = Math.min(2, concurrency);/' test/common/wpt.js
- }
- 
++}
++
  _set_flags() {
    # /usr/lib/libnode.so uses malloc_usable_size, which is incompatible with fortification level 3
    CFLAGS="${CFLAGS/_FORTIFY_SOURCE=3/_FORTIFY_SOURCE=2}"
@@ -35,7 +40,7 @@
  }
  
  build() {
-@@ -121,8 +143,12 @@
+@@ -111,8 +140,12 @@
    # https://github.com/nodejs/node/issues/63914
    rm test/parallel/test-snapshot-reproducible.js
  
@@ -49,7 +54,7 @@
  }
  
  package() {
-@@ -132,4 +158,18 @@
+@@ -122,4 +155,20 @@
    install -Dm644 LICENSE -t "$pkgdir"/usr/share/licenses/$pkgname
  }
  
@@ -59,12 +64,14 @@
 +         "v8-debug-source-position.patch"
 +         "v8-rvv-lmul.patch::https://github.com/v8/v8/commit/634bfd45341b92a639944687e1f9468687484b0e.patch"
 +         "v8-rvv-half-lmul.patch::https://github.com/v8/v8/commit/cac8aa44a153889da1ee8542a503339f17f3a1cd.patch"
-+         "wasm-simd-skip.patch")
++         "wasm-simd-skip.patch"
++         "node-http2-nghttp2-1.72.patch")
 +sha512sums+=('83799ab6c97879817035fd00ca7a4266d0bae98e16e7b5d3b6691c1e04ef68b2f72f24793004e7a4f17d7a84d4ae8177b66809f1ecafe79a14dcf74f8185b1ba'
 +            '1743a2759134a32324e0b271fd99a246cfd3540ccf7b1dc3011ab76f0843181366b7b749e52331c5ea41d68949cc5cfd280a3929f90ef68df9f9ffe5d2dcd2f3'
 +            'cd9b129d18edece931a1ebea93e363e5523978e92c9c7a5d5eb43e96e1d664fbcc24a810fbd12c8638dc8a0c6531b5581bf8d5ceecc39ac55bd4b652ee098cc4'
 +            'cc6690cd9cdc84e2cb9871aa53f8ddd83a56a4db3ee1afe1e3a58bffae8434d6a7ae37f02bb013cb444df6db5433020b7dd475e6559380c4c7ab55895059d5b9'
 +            'b7a9a2b3cf06a5c8768a790ac51683f9b0676168fb254870967deadcf2ce5b4a45f0bcd02c0b778eaaf35c42da8438e4acd18a925365020534a36a5baf53cb0f'
-+            'a6fb5190f6f14b769dc828eb6ba4f6ab33b9f87428526a7df9f5871006f24da5ebdd9013d4e1f9b5a6b9f7897ca6fcb40ba83c5a81bddf5cae8924cad5bdef43')
++            'a6fb5190f6f14b769dc828eb6ba4f6ab33b9f87428526a7df9f5871006f24da5ebdd9013d4e1f9b5a6b9f7897ca6fcb40ba83c5a81bddf5cae8924cad5bdef43'
++            '7a2572658db59ebd4d5931a314454e379f35fe6c87f218ff428e63f504790b55171dc40cf817ceffa328fde82fcf0d001cd6010b3cdcd728182e06a3ac49d91c')
 +
  # vim:set ts=2 sw=2 et:

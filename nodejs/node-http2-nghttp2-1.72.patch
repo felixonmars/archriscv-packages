@@ -1,0 +1,72 @@
+--- a/src/node_http2.cc
++++ b/src/node_http2.cc
+@@ -1245,26 +1245,22 @@
+   }
+ 
+   // If the error is fatal or if error code is one of the following
+-  // we emit and error:
++  // we emit an error:
+   //
+   // ERR_STREAM_CLOSED: An invalid frame has been received in a closed stream.
+   //
+-  // ERR_PROTO: The RFC 7540 specifies:
+-  // "An endpoint that encounters a connection error SHOULD first send a GOAWAY
+-  // frame (Section 6.8) with the stream identifier of the last stream that it
+-  // successfully received from its peer.
+-  // The GOAWAY frame includes an error code that indicates the type of error"
+-  // The GOAWAY frame is already sent by nghttp2. We emit the error
+-  // to liberate the Http2Session to destroy.
+-  //
+   // ERR_FLOW_CONTROL: A WINDOW_UPDATE on stream 0 pushed the connection-level
+   // flow control window past 2^31-1. nghttp2 sends GOAWAY internally but
+   // without propagating this error the Http2Session would never be destroyed,
+   // causing a memory leak.
++  //
++  // NGHTTP2_ERR_PROTO is not handled here: nghttp2 uses it for both
++  // connection errors, which queue GOAWAY, and stream errors, which queue
++  // RST_STREAM. Internally queued GOAWAYs are detected in OnFrameSent and
++  // reported from SendPendingData after they have been written.
+   if (nghttp2_is_fatal(lib_error_code) ||
+       lib_error_code == NGHTTP2_ERR_STREAM_CLOSED ||
+-      lib_error_code == NGHTTP2_ERR_FLOW_CONTROL ||
+-      lib_error_code == NGHTTP2_ERR_PROTO) {
++      lib_error_code == NGHTTP2_ERR_FLOW_CONTROL) {
+     Environment* env = session->env();
+     Isolate* isolate = env->isolate();
+     HandleScope scope(isolate);
+--- a/test/parallel/test-http2-session-settings.js
++++ b/test/parallel/test-http2-session-settings.js
+@@ -126,7 +126,8 @@
+ 
+     // State will only be valid after connect event is emitted
+     req.on('ready', common.mustCall(() => {
+-      client.settings({ maxHeaderListSize: 1 }, common.mustCall());
++      // Keep the limit above the response headers now that nghttp2 enforces it.
++      client.settings({ maxHeaderListSize: 4096 }, common.mustCall());
+ 
+       // Verify valid error ranges
+       [
+--- a/test/parallel/test-http2-too-large-headers.js
++++ b/test/parallel/test-http2-too-large-headers.js
+@@ -6,7 +6,7 @@
+ const http2 = require('http2');
+ const assert = require('assert');
+ const {
+-  NGHTTP2_ENHANCE_YOUR_CALM
++  NGHTTP2_PROTOCOL_ERROR
+ } = http2.constants;
+ 
+ for (const prototype of ['maxHeaderListSize', 'maxHeaderSize']) {
+@@ -21,10 +21,10 @@
+       req.on('error', common.expectsError({
+         code: 'ERR_HTTP2_STREAM_ERROR',
+         name: 'Error',
+-        message: 'Stream closed with error code NGHTTP2_ENHANCE_YOUR_CALM'
++        message: 'Stream closed with error code NGHTTP2_PROTOCOL_ERROR'
+       }));
+       req.on('close', common.mustCall(() => {
+-        assert.strictEqual(req.rstCode, NGHTTP2_ENHANCE_YOUR_CALM);
++        assert.strictEqual(req.rstCode, NGHTTP2_PROTOCOL_ERROR);
+         server.close();
+         client.close();
+       }));
