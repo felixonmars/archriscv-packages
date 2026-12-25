@@ -1,7 +1,6 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -19,18 +19,28 @@
-             '8a782d68a6140f739f00d3eb341d742584ee0be80e85e89bc1540a21d15ad8b75274672ebd02e1e4fd1925ed9ca68b05142388e795dff81b0a864d38f5514253')
+@@ -20,13 +20,22 @@
  
  prepare() {
 +  # Fix incomplete libuv bindings with Clang 22: https://github.com/rust-lang/rust-bindgen/pull/3278
@@ -26,22 +25,21 @@
 +  sed -i '/download_gcs_dep("third_party\/llvm-libclang");/d' build.rs
  
    cd ../deno
-   echo -e "\n[patch.crates-io]\nv8 = { path = '../rusty_v8' }" >> Cargo.toml
+@@ -42,4 +51,6 @@
+     cli/Cargo.toml
+ 
 +  echo "libuv-sys-lite = { path = '../libuv-sys-lite-1.48.4' }" >> Cargo.toml
-   # Keep the V8 backend while disabling Deno's self-upgrade and vendored zlib-ng.
-   sed -i \
-     -e '/^v8 = \[/s/"__runtime_defaults", //' \
-@@ -61,6 +71,8 @@
-     'added_rust_stdlib_libs=["addr2line", "adler2", "gimli", "miniz_oxide"]'
++
+   cargo fetch --target host-tuple
+ }
+@@ -66,4 +77,6 @@
      'use_sysroot=false'
      'use_system_libffi=true'
 +    'v8_metagen_libclang_so="/usr/lib/libclang.so"'
 +    "v8_metagen_libclang_bindings_dir=\"$(python3 -c 'import clang, pathlib; print(pathlib.Path(clang.__file__).parent.parent)')\""
    )
  
-   export CC=clang CXX=clang++ AR=/usr/bin/ar NM=nm
-@@ -97,3 +109,6 @@
- 
+@@ -102,2 +115,5 @@
    install -Dm644 LICENSE.md -t "$pkgdir"/usr/share/licenses/$pkgname/
  }
 +
