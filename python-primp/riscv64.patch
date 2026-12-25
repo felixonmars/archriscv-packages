@@ -8,10 +8,22 @@
    cargo fetch --locked
  }
  
-@@ -41,3 +42,6 @@
+@@ -29,7 +30,10 @@
+
+ check() {
+   cd primp
+-  ZSTD_SYS_USE_PKG_CONFIG=1 cargo test --workspace --frozen
++  # Avoid debug-info bloat in test binaries exhausting the filesystem.
++  CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 \
++    RUSTFLAGS="${RUSTFLAGS//-C debuginfo=2/}" \
++    ZSTD_SYS_USE_PKG_CONFIG=1 cargo test --workspace --frozen
+   cd crates/primp-python
+   python -m venv --system-site-packages --without-pip test-env
+   test-env/bin/python -m installer dist/*.whl
+@@ -41,3 +45,6 @@
    python -m installer --destdir="$pkgdir" crates/primp-python/dist/*.whl
    install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname/"
  }
 +
 +source+=('increase-pool-test-timeout.patch')
-+sha512sums+=('SKIP')
++sha512sums+=('09b72acf2f47c4487fb49c2f0b35302460758b296176c108d41742cf09e3a5925b06e2f247e0740dbe175a6ab6f66dbb18269af054d6ebcd111cce46236be138')
