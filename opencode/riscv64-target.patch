@@ -1,6 +1,17 @@
+--- a/package.json
++++ b/package.json
+@@ -169,6 +169,7 @@
+     "vite@8.2.4": "patches/vite@8.2.4.patch",
+     "@modelcontextprotocol/client@2.4.0": "patches/@modelcontextprotocol%2Fclient@2.4.0.patch",
+     "@kobalte/core@0.13.13": "patches/@kobalte%2Fcore@0.13.13.patch",
+-    "bun-pty@0.4.11": "patches/bun-pty@0.4.11.patch"
++    "bun-pty@0.4.11": "patches/bun-pty@0.4.11.patch",
++    "@opentui/core@0.9.18": "patches/opentui-riscv64.patch"
+   }
+ }
 --- a/packages/cli/script/build.ts
 +++ b/packages/cli/script/build.ts
-@@ -39,10 +39,11 @@
+@@ -42,10 +42,11 @@
  
  const allTargets: {
    os: string
@@ -13,7 +24,7 @@
    { os: "linux", arch: "arm64" },
    { os: "linux", arch: "x64" },
    { os: "linux", arch: "x64", avx2: false },
-@@ -155,7 +156,10 @@
+@@ -172,7 +173,10 @@
        )
      },
    }
@@ -25,7 +36,7 @@
    const parcelWatcherPlugin: BunPlugin = {
      name: "parcel-watcher-binding",
      setup(build) {
-@@ -165,10 +169,10 @@
+@@ -182,10 +186,10 @@
        }))
      },
    }
@@ -41,7 +52,7 @@
    const irohBindingPlugin: BunPlugin = {
 --- a/packages/core/package.json
 +++ b/packages/core/package.json
-@@ -54,9 +54,9 @@
+@@ -58,9 +58,9 @@
      },
      "#fff": {
        "workerd": "./src/filesystem/fff.workerd.ts",
@@ -53,6 +64,17 @@
      },
      "#photon-wasm": {
        "workerd": "./src/image/photon-wasm.workerd.ts",
+--- a/packages/core/src/persistent-pty/binary.bun.ts
++++ b/packages/core/src/persistent-pty/binary.bun.ts
+@@ -2,7 +2,7 @@
+ import { install } from "../util/private-executable.js"
+ import asset from "./pty-binding.js"
+ 
+-export const available = true
++export const available = Boolean(asset || process.env.OPENCODE_PTY_BIN)
+ 
+ export async function resolveBinary(bin: string) {
+   if (process.env.OPENCODE_PTY_BIN) return process.env.OPENCODE_PTY_BIN
 --- a/packages/core/src/pty/pty.bun.ts
 +++ b/packages/core/src/pty/pty.bun.ts
 @@ -1,42 +1,60 @@
@@ -161,3 +183,43 @@
      const found = images(await readFile(file))
      if (found[0]?.offset !== 0) throw new Error(`${file} is not a native executable or library`)
      const wrong = found.filter((image) => !image.arches.includes(arch))
+
+--- a/packages/desktop/crates/terminal/build.rs
++++ b/packages/desktop/crates/terminal/build.rs
+@@ -23,7 +23,7 @@
+ const ZIG_VERSION_TIMEOUT: Duration = Duration::from_secs(15);
+ const AROCC_FETCH_TIMEOUT: Duration = Duration::from_secs(600);
+ const TAR_EXTRACT_TIMEOUT: Duration = Duration::from_secs(120);
+-const ZIG_BUILD_TIMEOUT: Duration = Duration::from_secs(600);
++const ZIG_BUILD_TIMEOUT: Duration = Duration::from_secs(7200);
+ /// How often `zig build` runs when its package downloads fail (10, 20 and 30 s apart).
+ const ZIG_BUILD_ATTEMPTS: u64 = 4;
+ /// Maximum size for a single Zig package archive downloaded via the HTTPS fallback.
+@@ -264,7 +264,9 @@
+ 
+         let (opt_mode, _) = zig_optimize(target);
+         let mut cmd = Command::new(zig);
++        // The Ghostty patch exposes a static-only step; OpenCode does not use ghostty-vt.wasm.
+         cmd.arg("build")
++            .arg("libghostty-vt-static")
+             .arg("-Demit-lib-vt=true")
+             .arg(format!("-Doptimize={opt_mode}"))
+             // Its SIMD paths are C++ (highway), which a page's module has no runtime for.
+@@ -298,7 +300,7 @@
+             let output = run_command_with_timeout(
+                 &mut cmd,
+                 ZIG_BUILD_TIMEOUT,
+-                "`zig build -Demit-lib-vt=true`",
++                "`zig build libghostty-vt-static`",
+             )?;
+             if output.status.success() {
+                 if attempt > 1 || !seeded_urls.is_empty() {
+@@ -332,7 +334,7 @@
+             let lines: Vec<&str> = stderr.lines().collect();
+             let tail = lines[lines.len().saturating_sub(60)..].join("\n");
+             return Err(format!(
+-                "terminal build: `zig build -Demit-lib-vt=true` failed ({}); zig's stderr, last {} of {} lines:\n{tail}",
++                "terminal build: `zig build libghostty-vt-static` failed ({}); zig's stderr, last {} of {} lines:\n{tail}",
+                 output.status,
+                 lines.len().min(60),
+                 lines.len()

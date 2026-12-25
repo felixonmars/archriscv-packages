@@ -1,40 +1,47 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -36,7 +36,22 @@
+@@ -67,7 +67,35 @@
  
  prepare() {
    cd $pkgbase
 -  bun install --frozen-lockfile --ignore-scripts
-+  patch -Np1 -i ../wasm-css.patch
 +  patch -Np1 -i ../riscv64-target.patch
-+  cp ../fix-oxide-worker-exit.patch ../opentui-riscv64.patch patches/
++  cp ../opentui-riscv64.patch patches/
 +  # The lockfile records RISC-V optional dependencies with an unsupported CPU.
 +  sed -i '/linux-riscv64/s/"cpu": "none"/"cpu": "riscv64"/' bun.lock
-+  # Install Oxide's threaded WASM fallback on the host architecture.
-+  sed -i '/"@tailwindcss\/oxide-wasm32-wasi":/s/"cpu": "none"/"cpu": "riscv64"/' bun.lock
 +  bun install --ignore-scripts
 +
-+  cd "$srcdir/opentui-0.9.4/packages/native"
++  cd "$srcdir/opentui-0.9.18/packages/native"
 +  bash scripts/prepare-zig-deps.sh
 +
-+  cd "$srcdir/rolldown-1.2.5"
-+  cargo fetch --locked --target riscv64gc-unknown-linux-gnu
++  # Keep the wasm build to the static library OpenCode consumes.
++  patch -d "$srcdir/libghostty-vt-1.4.0-main+83fb956" -Np1 \
++    -i "$srcdir/riscv64-ghostty.patch"
++
++  # Stage Ghostty's non-lazy Zig dependencies for offline builds.
++  mkdir -p \
++    "$srcdir/ghostty-zig-system/translate_c-2.0.0-Q_BUWltOBwBYABF84EUL208pIFeUIwbBs29FmVBaafN5" \
++    "$srcdir/ghostty-zig-system/aro-0.0.0-JSD1QtuBNwCASyBtNF3pqTl_W3oAJQGEVyFAtrBSE_Pa" \
++    "$srcdir/ghostty-zig-system/uucode-0.2.0-ZZjBPoGFVgCiflJNFc6Io8xzC67B6PA5bUkk4LT0kCxg"
++  tar -xf "$srcdir/translate_c-02ff0c523fb92a38939b04d0145c4a9602a74d56.tar.gz" \
++    --strip-components=1 \
++    -C "$srcdir/ghostty-zig-system/translate_c-2.0.0-Q_BUWltOBwBYABF84EUL208pIFeUIwbBs29FmVBaafN5"
++  tar -xf "$srcdir/arocc-d0c8c4d9c55daa7ef6e40cf0f630a5b5e900989b.tar.gz" \
++    --strip-components=1 \
++    -C "$srcdir/ghostty-zig-system/aro-0.0.0-JSD1QtuBNwCASyBtNF3pqTl_W3oAJQGEVyFAtrBSE_Pa"
++  tar -xf "$srcdir/uucode-ea62149739404a73c202b48a33bf6dd2af4bd9b0.tar.gz" \
++    --strip-components=1 \
++    -C "$srcdir/ghostty-zig-system/uucode-0.2.0-ZZjBPoGFVgCiflJNFc6Io8xzC67B6PA5bUkk4LT0kCxg"
 +
 +  cd "$srcdir/$pkgbase"
  
-   # resourcesPath points to the system electron dir, use our install dir instead
-   grep -rl 'process\.resourcesPath' packages/desktop/src/main \
-@@ -44,14 +59,41 @@
+   cd packages/desktop
+   apps/desktop/scripts/set-crate-version.sh "$PWD" "$pkgver"
+@@ -90,29 +118,48 @@
  }
  
  build() {
-+  # Rolldown's WASM binding requires SIMD; build the missing baseline RISC-V addon.
-+  cd "$srcdir/rolldown-1.2.5"
-+  CFLAGS="$CFLAGS -ffat-lto-objects" \
-+    cargo build --frozen --release -p rolldown_binding --target riscv64gc-unknown-linux-gnu
-+  install -m755 target/riscv64gc-unknown-linux-gnu/release/librolldown_binding.so \
-+    "$srcdir/$pkgbase/node_modules/rolldown/dist/shared/rolldown-binding.linux-riscv64-gnu.node"
-+
+-  cd $pkgbase/packages/desktop
 +  # Parcel does not publish a RISC-V watcher addon; retain native inotify support.
 +  cd "$srcdir/$pkgbase/packages/core/node_modules/@parcel/watcher"
 +  node-gyp rebuild --nodedir=/usr
@@ -45,64 +52,82 @@
 +    -d "CMAKE_C_FLAGS=$CFLAGS -march=rv64gc -mabi=lp64d" \
 +    -d "CMAKE_CXX_FLAGS=$CXXFLAGS -march=rv64gc -mabi=lp64d" \
 +    -d 'CMAKE_ASM_FLAGS=-march=rv64gc -mabi=lp64d'
-+  cp build/koffi/linux_riscv64d/koffi.node "$srcdir/$pkgbase/packages/cli/node_modules/@opentui/core/"
++  cp build/koffi/linux_riscv64d/koffi.node \
++    "$srcdir/$pkgbase/packages/cli/node_modules/@opentui/core/"
 +
-+  # OpenTUI 0.9.4 needs Zig 0.17.1 and does not publish a RISC-V renderer.
-+  cd "$srcdir/opentui-0.9.4/packages/native"
-+  "$srcdir/zig-riscv64-linux-0.17.1/zig" build -Doptimize=ReleaseFast -Dlibrary-target=riscv64-linux-gnu.2.27
++  # OpenTUI 0.9.18 needs Zig 0.17.1 and does not publish a RISC-V renderer.
++  cd "$srcdir/opentui-0.9.18/packages/native"
++  "$srcdir/zig-riscv64-linux-0.17.1/zig" build \
++    -Doptimize=ReleaseFast \
++    -Dlibrary-target=riscv64-linux-gnu.2.27
 +
-   # build CLI
-   cd "$srcdir/$pkgbase/packages/cli"
-   case $CARCH in
-     aarch64) target=linux-arm64 ;;
-+    riscv64) target=linux-riscv64 ;;
-     x86_64) target=linux-x64-baseline ;;
-   esac
-   OPENCODE_TARGET=$target OPENCODE_VERSION=$pkgver bun run ./script/build.ts --skip-install
++  cd "$srcdir/$pkgbase/packages/desktop"
+   export CARGO_HOME="$srcdir/cargo"
+   export OPENCODE_RUNE_BUILD_CHANNEL=stable
+   export OPENCODE_RUNE_VERSION=$pkgver
+   export GHOSTTY_VT_CACHE_DIR="$srcdir/ghostty-vt"
++  export GHOSTTY_SOURCE_DIR="$srcdir/libghostty-vt-1.4.0-main+83fb956"
++  export GHOSTTY_ZIG_SYSTEM_DIR="$srcdir/ghostty-zig-system"
  
-+  # Desktop packaging only supports x64 and arm64 and lacks a RISC-V node-pty addon.
-+  return
-+
-   # build desktop, see packages/desktop/README.md and script/build.ts
-   # (picks up the CLI from packages/cli/dist)
-   cd "$srcdir/$pkgbase/packages/desktop"
-@@ -92,13 +134,17 @@
+   export OPENCODE_BROWSER_ENGINE_TRUST=sha256:$_browser_wrapper_sha256
+   export OPENCODE_BROWSER_CEF_TRUST=sha256:$_browser_cef_sha256
+   export OPENCODE_OFFICE_ENGINE_TRUST=sha256:$_office_sha256
+ 
+-  LIBSQLITE3_SYS_USE_PKG_CONFIG=1 ZSTD_SYS_USE_PKG_CONFIG=1 \
+-    cargo build --frozen --profile release-thin -p opencode-desktop
+-
+   # embedded in the CLI
+   bash "$srcdir/build-web.sh"
+ 
++  target=linux-riscv64
+   cd ../cli
+-  OPENCODE_TARGET=$_target OPENCODE_VERSION=$pkgver \
++  OPENCODE_TARGET=$target OPENCODE_VERSION=$pkgver \
+     bun run ./script/build.ts --skip-install --skip-ripgrep
+ }
+ 
+ package_opencode() {
+-  depends+=("${_cli_depends[@]}")
++  depends+=("${_cli_depends[@]}" 'libgcc' 'libstdc++')
+   optdepends=(
      'wl-clipboard: clipboard support on Wayland'
      'xclip: clipboard support on X11'
-   )
-+  depends+=('libgcc' 'libstdc++')
+@@ -120,7 +167,10 @@
+   options+=('!strip') # stripping breaks the Bun executable
  
    cd $pkgbase
-   case $CARCH in
-     aarch64) target=linux-arm64 ;;
-+    riscv64) target=linux-riscv64 ;;
-     x86_64) target=linux-x64-baseline ;;
-   esac
-   install -vDm755 -t "$pkgdir/usr/bin" "packages/cli/dist/cli-$target/bin/opencode"
+-  install -vDm755 -t "$pkgdir/usr/bin" "packages/cli/dist/cli-$_target/bin/opencode"
++  target=linux-riscv64
++  install -vDm755 -t "$pkgdir/usr/bin" "packages/cli/dist/cli-$target/bin/opencode"
 +  install -vDm755 -t "$pkgdir/usr/lib/opencode" \
-+    "$srcdir/opentui-0.9.4/packages/native/lib/riscv64-linux-gnu.2.27/libopentui.so"
++    "$srcdir/opentui-0.9.18/packages/native/lib/riscv64-linux-gnu.2.27/libopentui.so"
  
    install -vDm644 -t "$pkgdir/usr/share/licenses/$pkgname" LICENSE
  
-@@ -146,3 +192,21 @@
- 
-   install -vDm644 -t "$pkgdir/usr/share/licenses/$pkgname" ../../LICENSE
+@@ -158,3 +208,26 @@
+   done
+   install -vDm644 "$icons/art-512.png" "$hicolor/512x512/apps/ai.opencode.desktop.png"
  }
 +
 +pkgname=(${pkgname[@]/opencode-desktop})
-+makedepends=(${makedepends[@]/electron44})
-+makedepends+=('cmake' 'node-gyp' 'rust')
-+source+=(wasm-css.patch fix-oxide-worker-exit.patch riscv64-target.patch
-+         opentui-riscv64.patch
-+         'opentui-0.9.4.tar.gz::https://github.com/anomalyco/opentui/archive/refs/tags/v0.9.4.tar.gz'
++makedepends+=('cmake' 'node-gyp')
++source+=(riscv64-target.patch opentui-riscv64.patch
++         'opentui-0.9.18.tar.gz::https://github.com/anomalyco/opentui/archive/refs/tags/v0.9.18.tar.gz'
 +         'https://ziglang.org/download/0.17.1/zig-riscv64-linux-0.17.1.tar.xz'
 +         'https://registry.npmjs.org/koffi/-/koffi-3.2.1.tgz'
-+         'rolldown-1.2.5.tar.gz::https://github.com/rolldown/rolldown/archive/refs/tags/v1.2.5.tar.gz')
-+b2sums+=('88abcb16d5ca7c9dad3392dac8e2678fb4159fc7f867c0b412ca12c1c93eba8ac6e2088f1d20f659666a8986de16f1bb4117e14f05dccaf56980786d6e7a1d25'
-+         '8ccefc948e86b53c43f77cc3f3ef3de557cd4c104a444fb0eb8b2626cfc607ae20825370ffa29eab66604514c5c76eeaa0c86d45a3b65776ac15edae374278b1'
-+         '2e824be74ff6b59161a2251838086870bd4feb1f1f0caa64fb748f8e8afe969f46e22ca3a1dbe42c0e8491940c0c32480bb9b7d613b10d4c389f1b56cc49dc8e'
-+         'ceb1c581adaa0897eec7006153d517761ea454fc33fe5c86fa1c45e47567543376ba77957efdf3d54458451967009c790b9c57c11a882c00710f32192de4f2b6'
-+         '6ce89032ba416d6a85a354776f79d8c013d84c63f4c30d70c9db6c5b1f6961d72c7cb76264b30ed1983807e6fa8779ca66d848295abc68aae69f911f3bfc0aa6'
++         'https://tip.files.ghostty.org/83fb95624b0439ee660c2679b43b38c8b63769cd/libghostty-vt-source.tar.gz'
++         'https://deps.files.ghostty.org/translate_c-02ff0c523fb92a38939b04d0145c4a9602a74d56.tar.gz'
++         'arocc-d0c8c4d9c55daa7ef6e40cf0f630a5b5e900989b.tar.gz::https://github.com/Vexu/arocc/archive/d0c8c4d9c55daa7ef6e40cf0f630a5b5e900989b.tar.gz'
++         'https://deps.files.ghostty.org/uucode-ea62149739404a73c202b48a33bf6dd2af4bd9b0.tar.gz'
++         riscv64-ghostty.patch)
++b2sums[0]='cebbb1639ec70b45fbf0c0cf2510f5629bb2a0ace27a875120ef105a957d708cbffebf4a149adf69796c71629fff7336e8ce48976a8cb8fa074e9983b35390aa'
++b2sums+=('004f6cd1260788ae5e8dba858c13375c2a120d6352fbed736ab1ead1b96ef5e960992c5fdbacabd36c8e1fd6e7914918042255134e08d730d4e61b3e4d55074e'
++         '63dc2bade29b094521bac8e910116c39b404d074705e230d6fabff534f3c68eed0abedc3fa5b59ef9b972ed8ffbbebe7b48776c67ccdd115cbfea4d3dacd532b'
++         'd18b7a07e4e6707f2256f233da135e4bc7336bcc47f1987e2303d142496f2bcd7231d55e5b623adbf36f2621e5a78fcd0c89efd9202827fbb96376dd670dcb7c'
 +         '8343ca1d04d4e0049f596835198e051571cd6bcde24fe3544be46bfd822be4bb5ce1fc44be13c1df4f27c1de56adcc9e3ce984f773b4a18650db17c1f6a9734f'
 +         'c521ab108a3d52606ab8514cd532fe7d989d50f2d6f60bca40d20858a64403e5588b0cbdf9f3727dcd298c6fcd6413b19a054d4d836c3494b6a6485929c3148b'
-+         'acc542870324851ab2f5171f56343b6d43a231917cb5c369a22ca90a2bdaf915bd5e366e58d6811a9907f5374d60fe289587d1ea3f1b196419093aad55fe7741')
++         '4d1e4757ea5f32750a59ed6b63bd2e5062cd6f4f9e14e43685ff480e9e730bd87a622711b233ff725f6cba0b091640bf6fe64631bf413af80c5a45524d6e5368'
++         'c2cda8cbf8a49a19e1bf7711a885e5778558ec39b70a143788d7241763b38059191943a1761dadf8ec0ccbcba1c0db86b99c3c650e09e7b85cf19f715b83634f'
++         'be3a4a46b25bfc4cdabe89f86c75f6e37d39c3b7564241b0c35f533f01d79753c9106c8960098ea40e4d1ca6d521cdba721211629c5d2b276a1d2d2b8ab9403a'
++         'e05dfd60c965689354eb29b573c84bc5209be635dfd343cdb82beaadaa68f70c800a69e203f03b7244c8b61126269ce90564c9765b08d6099f8ee699819be46f'
++         '555797004a4d1458a629918d8dc71b90c30c212e4b539dc66921c33f1f84f8926f439d28fbe7627422d4c78be16f5ed938093296f65948f600f005341d4ac544')

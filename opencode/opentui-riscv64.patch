@@ -1,12 +1,12 @@
---- a/chunk-bun-v1wzs0bj.js
-+++ b/chunk-bun-v1wzs0bj.js
+--- a/chunk-bun-ckdbbp9t.js
++++ b/chunk-bun-ckdbbp9t.js
 @@ -1,4 +1,5 @@
  // @bun
 +import koffi from "./koffi.node";
  var __defProp = Object.defineProperty;
  var __returnValue = (v) => v;
  function __exportSetter(name, newValue) {
-@@ -2761,7 +2762,7 @@
+@@ -2777,7 +2778,7 @@
  var backend = loadBackend();
  function loadBackend() {
    if (isBun) {
@@ -15,7 +15,7 @@
    }
    try {
      const nodeFfi = requireModule("node:ffi");
-@@ -2770,6 +2771,75 @@
+@@ -2786,6 +2787,80 @@
      return createUnsupportedBackend(error);
    }
  }
@@ -58,8 +58,9 @@
 +            throw new Error("Koffi backend does not support FFIFunction.ptr overrides");
 +          }
 +          const args = definition.args ?? [];
-+          const fn = lib.func(name, ffiType(definition.returns), args.map(ffiType));
-+          symbols[name] = (...values) => toJS(definition.returns,
++          const returns = definition.returns ?? "void";
++          const fn = lib.func(name, ffiType(returns), args.map(ffiType));
++          symbols[name] = (...values) => toJS(returns,
 +            fn(...values.map((value, index) => toNative(args[index], value))));
 +        }
 +      } catch (error) {
@@ -70,12 +71,16 @@
 +    },
 +    JSCallback: class {
 +      constructor(callback, definition) {
++        if (definition.ptr != null) {
++          throw new Error("Koffi backend does not support FFIFunction.ptr overrides");
++        }
 +        if (definition.threadsafe) {
 +          throw new Error("OpenTUI Koffi callbacks must be same-thread");
 +        }
 +        const args = definition.args ?? [];
-+        const proto = koffi.proto(ffiType(definition.returns), args.map(ffiType));
-+        this.callback = koffi.register((...values) => toNative(definition.returns,
++        const returns = definition.returns ?? "void";
++        const proto = koffi.proto(ffiType(returns), args.map(ffiType));
++        this.callback = koffi.register((...values) => toNative(returns,
 +          callback(...values.map((value, index) => toJS(args[index], value)))), koffi.pointer(proto));
 +        this.ptr = toSafeNumberPointer(this.callback);
 +        this.threadsafe = false;
@@ -91,7 +96,7 @@
  function toPointer(value) {
    if (isBun && typeof value === "bigint") {
      return toSafeNumberPointer(value);
-@@ -4562,7 +4632,7 @@
+@@ -4578,7 +4653,7 @@
    console.error("FATAL ERROR:", message);
    throw new Error(message);
  }
@@ -100,7 +105,7 @@
  var isBun2 = typeof process !== "undefined" && "bun" in process.versions;
  var typeSizes = {
    u8: 1,
-@@ -5982,7 +6052,7 @@
+@@ -5998,7 +6073,7 @@
    win32: "opentui.dll"
  };
  function getNativeAssetDescriptor(target) {
@@ -109,7 +114,7 @@
      throw new Error(`Unsupported OpenTUI Node asset target: ${String(target.platform)}-${String(target.arch)}`);
    }
    if (target.libc !== undefined && target.libc !== "glibc" && target.libc !== "musl") {
-@@ -6044,6 +6114,10 @@
+@@ -6060,6 +6135,10 @@
      }
    }
    if (process.platform === "linux") {
