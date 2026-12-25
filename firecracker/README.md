@@ -1,13 +1,13 @@
 # Experimental RISC-V backend
 
-This overlay targets Firecracker 1.18.0-1, upstream tag `v1.18.0`
-(`eaf83bb718a559d324613d566eaf776b31a62340`). The original 1.17 build stopped at
+This overlay targets Firecracker 1.19.0-1, upstream tag `v1.19.0`
+(`2877ca690fcb45557ec9322bd5cca36a5883d941`). The original 1.17 build stopped at
 `Cannot compile seccomp filters: ArchParse("riscv64")`; adding the audit
 architecture alone is insufficient because the VMM also needs an architecture
 backend.
 
 The source patch adapts the unmerged port in Firecracker PR #5227,
-commit `910b4f40b3367f720d6508fbad8a89bd968e7078`, to the 1.18 VM and device
+commit `910b4f40b3367f720d6508fbad8a89bd968e7078`, to the 1.19 VM and device
 interfaces. It implements KVM/AIA setup, Linux Image loading, device-tree and
 initrd placement, secondary-hart startup, serial, and VirtIO MMIO devices.
 
@@ -18,6 +18,31 @@ does not deassert wired interrupts. The VMM now consumes device eventfds and
 pulses APLIC lines with `KVM_IRQ_LINE`, keeping VM-owned descriptors rather
 than borrowed raw VM handles. Fresh host entropy is supplied in the device
 tree, following the existing ARM backend.
+
+## Refresh for 1.19 on December 25, 2026
+
+The 1.18 source patch failed in `prepare()` against Firecracker 1.19.0.
+Rejected hunks affected `actions.rs`, `seccompiler/src/types.rs`,
+`device_manager/mmio.rs`, `vmm/src/lib.rs`, and
+`vmm_config/machine_config.rs`.
+
+The refresh follows 1.19's fallible guest-memory sizing by enforcing
+`MAX_GUEST_MEM_SIZE` and checked MiB-to-byte conversion in machine
+configuration. KVM/AIA setup now operates through immutable shared references,
+with the AIA device retained in a `OnceLock`, and the new clock-restoration
+hooks are no-ops because RISC-V has no deferred guest-clock state.
+
+Snapshot creation rejects requests before collecting device or KVM state;
+restore fails with `KvmVmError::SnapshotUnsupported`; and vCPU snapshot and
+CPU-configuration dump operations return `UnsupportedOperation`. Firecracker
+1.19 also enables AArch64 `SendCtrlAltDel` through the PL061 power-button
+device. The patch retains that behavior and rejects `SendCtrlAltDel` on RISC-V
+in both the API layer and VMM.
+
+The source patch applies with `patch -F0` to the exact `v1.19.0` tag, and both
+overlay stages and checksums were verified. No 1.19 build or tests were run;
+the historical validation below applies only to 1.17 and does not establish
+runtime compatibility with 1.18 or 1.19.
 
 ## Refresh for 1.18 on November 8, 2026
 
@@ -77,8 +102,9 @@ Logs and reproducible boot assets remain under the dedicated chroot's `build/`:
 ## Remaining limitations
 
 This is an experimental boot-capable port, not feature parity with x86/ARM.
-PCI, snapshots, CPU register modifiers/dumps, SMT, VMGenID, VMClock, and Nitro
-Enclaves remain unsupported. See the installed upstream documentation `docs/riscv64.md`.
+PCI, snapshots, CPU register modifiers/dumps, SMT, VMGenID, VMClock,
+`SendCtrlAltDel`, and Nitro Enclaves remain unsupported. See the installed
+upstream documentation `docs/riscv64.md`.
 GNU builds retain upstream's empty default seccomp fallback; this port does
 not claim a production RISC-V seccomp policy. It does not add a blacklist entry.
 
@@ -89,6 +115,8 @@ normally with this overlay; no dependency-package rebuild order is required.
 ## References
 
 - https://github.com/firecracker-microvm/firecracker/pull/5227
+- https://github.com/firecracker-microvm/firecracker/tree/v1.19.0
+- https://github.com/firecracker-microvm/firecracker/commit/2877ca690fcb45557ec9322bd5cca36a5883d941
 - https://github.com/firecracker-microvm/firecracker/tree/v1.18.0
 - https://github.com/firecracker-microvm/firecracker/commit/0504f58caa48f0bb3698e5696b8b452b10451828
 - https://github.com/firecracker-microvm/firecracker/blob/v1.18.0/src/vmm/src/nitro_enclave/eif.rs
@@ -97,3 +125,4 @@ normally with this overlay; no dependency-package rebuild order is required.
 - https://github.com/torvalds/linux/blob/v6.17/arch/riscv/kvm/vm.c
 - https://github.com/torvalds/linux/blob/v6.17/arch/riscv/kvm/aia_aplic.c
 - https://github.com/torvalds/linux/blob/v6.17/virt/kvm/eventfd.c
+- https://archriscv.felixc.at/.status/logs/firecracker/firecracker-1.19.0-1.log
