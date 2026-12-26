@@ -1,29 +1,6 @@
-Date test backport:
-https://github.com/uutils/coreutils/commit/7c9d4e7838ddc3dd4fb2a2464cc70b9d322cf9dc
-
---- a/tests/by-util/test_date.rs
-+++ b/tests/by-util/test_date.rs
-@@ -1038,13 +1038,15 @@
- 
- #[test]
- fn test_date_tz_with_relative_time() {
-+    // Anchor the relative expression to a fixed instant so this test does not
-+    // depend on the current date or a future timezone transition.
-     new_ucmd!()
-         .env("TZ", "America/Vancouver")
-         .arg("-d")
--        .arg("1 hour ago")
-+        .arg("2024-01-02 12:00:00 +0000 1 hour ago")
-         .arg("+%Y-%m-%d %H:%M:%S %Z")
-         .succeeds()
--        .stdout_matches(&Regex::new(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} P[DS]T\n$").unwrap());
-+        .stdout_only("2024-01-02 03:00:00 PST\n");
- }
- 
- #[test]
 --- a/tests/by-util/test_fold.rs
 +++ b/tests/by-util/test_fold.rs
-@@ -930,7 +930,19 @@
+@@ -685,7 +685,19 @@
  fn test_bytewise_read_from_pseudo_device() {
      let mut child = new_ucmd!().arg("-b").arg("/dev/zero").run_no_wait();
  
@@ -46,7 +23,7 @@ https://github.com/uutils/coreutils/commit/7c9d4e7838ddc3dd4fb2a2464cc70b9d322cf
          .kill()
 --- a/tests/by-util/test_tail.rs
 +++ b/tests/by-util/test_tail.rs
-@@ -1510,10 +1510,11 @@
+@@ -1701,10 +1701,11 @@
      let at = &ts.fixtures;
      let missing = "watchme";
  
@@ -62,7 +39,7 @@ https://github.com/uutils/coreutils/commit/7c9d4e7838ddc3dd4fb2a2464cc70b9d322cf
      let expected_stdout = "greetings\nhi\n";
      let mut args = vec![
          "-s.1",
-@@ -1523,32 +1524,30 @@
+@@ -1714,32 +1715,30 @@
          missing,
          "---disable-inotify",
      ];
@@ -100,7 +77,7 @@ https://github.com/uutils/coreutils/commit/7c9d4e7838ddc3dd4fb2a2464cc70b9d322cf
      }
  }
  
-@@ -2024,28 +2023,26 @@
+@@ -2215,28 +2214,26 @@
          "---disable-inotify",
      ];
  
@@ -133,7 +110,7 @@ https://github.com/uutils/coreutils/commit/7c9d4e7838ddc3dd4fb2a2464cc70b9d322cf
      }
  }
  
-@@ -2090,35 +2087,34 @@
+@@ -2281,35 +2278,34 @@
          "---disable-inotify",
      ];
  
@@ -180,7 +157,7 @@ https://github.com/uutils/coreutils/commit/7c9d4e7838ddc3dd4fb2a2464cc70b9d322cf
      }
  }
  
-@@ -2236,28 +2232,30 @@
+@@ -2459,28 +2455,30 @@
          .stdout_is(expected_stdout);
  }
  
@@ -204,9 +181,9 @@ https://github.com/uutils/coreutils/commit/7c9d4e7838ddc3dd4fb2a2464cc70b9d322cf
 +        .stderr_is(expected_stderr);
 +}
 +
+ #[uutests::wasi_ignore(TailFollowDisabled)]
  #[test]
  #[cfg(all(not(target_os = "android"), not(target_os = "freebsd")))] // FIXME: for currently not working platforms
- #[cfg_attr(wasi_runner, ignore = "WASI: tail follow mode disabled")]
  fn test_follow_name_truncate2() {
 -    fn wait_for_output(
 -        child: &mut uutests::util::UChild,
