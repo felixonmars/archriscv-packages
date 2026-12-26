@@ -1,0 +1,23 @@
+--- a/pkg/containermanager/containermanager_test.go
++++ b/pkg/containermanager/containermanager_test.go
+@@ -131,15 +131,16 @@
+ 	require.NoError(t, err, "dup stdin")
+ 	savedStdout, err := syscall.Dup(syscall.Stdout)
+ 	require.NoError(t, err, "dup stdout")
++	// Use dup3 instead of dup2, which is unavailable on riscv64.
+ 	defer func() {
+-		_ = syscall.Dup2(savedStdin, syscall.Stdin)
+-		_ = syscall.Dup2(savedStdout, syscall.Stdout)
++		_ = syscall.Dup3(savedStdin, syscall.Stdin, 0)
++		_ = syscall.Dup3(savedStdout, syscall.Stdout, 0)
+ 		_ = syscall.Close(savedStdin)
+ 		_ = syscall.Close(savedStdout)
+ 	}()
+ 
+-	require.NoError(t, syscall.Dup2(int(devNull.Fd()), syscall.Stdin), "dup2 stdin")
+-	require.NoError(t, syscall.Dup2(int(devNull.Fd()), syscall.Stdout), "dup2 stdout")
++	require.NoError(t, syscall.Dup3(int(devNull.Fd()), syscall.Stdin, 0), "dup3 stdin")
++	require.NoError(t, syscall.Dup3(int(devNull.Fd()), syscall.Stdout, 0), "dup3 stdout")
+ 
+ 	assert.False(t, containermanager.IsTTY(),
+ 		"stdin/stdout pointing at /dev/null must not be considered a tty")
