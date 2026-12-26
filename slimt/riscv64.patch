@@ -1,0 +1,31 @@
+--- PKGBUILD
++++ PKGBUILD
+@@ -37,6 +37,10 @@
+ 
+   git submodule set-url 3rd-party/gemmology "$srcdir"/gemmology
+   git -c protocol.file.allow=always submodule update --init 3rd-party/gemmology
++  git -c protocol.file.allow=always submodule update --init --recursive 3rd-party/ruy
++
++# Glibc hides syscall() under cpuinfo's strict C99 build
++  patch -Np1 -d 3rd-party/ruy/third_party/cpuinfo -i "$srcdir/cpuinfo-syscall.patch"
+ 
+ # Fix cblas linking
+   patch -p1 -i ../link-cblas.patch
+@@ -51,7 +55,9 @@
+   cmake -B build -S slimt \
+     -DCMAKE_INSTALL_PREFIX=/usr \
+     -DUSE_BUILTIN_SENTENCEPIECE=OFF \
+-    -DUSE_SSE2=ON \
++    -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
++    -DWITH_GEMMOLOGY=OFF \
++    -DWITH_RUY=ON \
+     -DBUILD_STATIC=OFF
+   cmake --build build
+ }
+@@ -59,3 +65,6 @@
+ package() {
+   DESTDIR="$pkgdir" cmake --install build
+ }
++
++source+=("cpuinfo-syscall.patch::https://github.com/pytorch/cpuinfo/commit/317b8b50ea64a17ca0d185e93ece101a22b4c326.patch")
++sha256sums+=('d76b5a7162e780dfef62bf6bcf05b263ec256e0c7173e72cbd082900bdf7e18d')
