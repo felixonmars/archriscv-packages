@@ -1,12 +1,15 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -111,4 +111,5 @@
+@@ -186,6 +186,7 @@
+     local _cronet_lib="linux_${_goarch_map[$CARCH]:-$CARCH}"
  
      cd "${srcdir}/${pkgname}-${pkgver}"
 +    patch -Np1 -i "${srcdir}/0004-riscv64-test-timeout.patch"
+     go mod edit -replace "github.com/sagernet/cronet-go=${srcdir}/cronet-go"
+     go mod edit -replace "github.com/sagernet/cronet-go/lib/${_cronet_lib}=${srcdir}/cronet-go/lib/${_cronet_lib}"
      go mod download -modcacherw
- }
-@@ -118,4 +119,7 @@
+@@ -197,6 +198,9 @@
+     # https://github.com/archlinuxcn/repo/issues/4647#issuecomment-4021533255
      export CGO_ENABLED=1
      export CGO_CPPFLAGS="${CPPFLAGS}"
 +    # Clang treats -fno-plt as unused on riscv64, which fails runtime/cgo under -Werror.
@@ -14,7 +17,9 @@
 +    CXXFLAGS=${CXXFLAGS/-fno-plt/}
      export CGO_CFLAGS="${CFLAGS}"
      export CGO_CXXFLAGS="${CXXFLAGS}"
-@@ -212,2 +216,5 @@
+     export CGO_LDFLAGS="${LDFLAGS} -fuse-ld=lld"
+@@ -254,3 +258,6 @@
+ 
      install -Dm644 schema.json -t "${pkgdir}/usr/share/${pkgname}"
  }
 +
