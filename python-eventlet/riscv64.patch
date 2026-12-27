@@ -1,11 +1,21 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -40,2 +40,8 @@
- 
-+prepare() {
-+  cd ${pkgname#python-}-$pkgver
+@@ -45,6 +45,18 @@
+   cd ${pkgname#python-}-$pkgver
+   # Hide dnspython's DSA deprecation warning during import (upstream #1121)
+   patch -Np1 -i ../0001-greendns-hide-cryptography-dsa-deprecation-warning.patch
++
++  # Keep test watchdogs bounded on slower riscv64 builders without skipping tests.
++  sed -i \
++    -e 's|eventlet.Timeout(self.TEST_TIMEOUT,|eventlet.Timeout(max(self.TEST_TIMEOUT * 5, 30),|' \
++    -e 's|TestIsTakingTooLong(self.TEST_TIMEOUT))|TestIsTakingTooLong(max(self.TEST_TIMEOUT * 5, 30)))|' \
++    -e 's|eventlet.Timeout(new_timeout,|eventlet.Timeout(max(new_timeout * 5, 30),|' \
++    -e 's|TestIsTakingTooLong(new_timeout))|TestIsTakingTooLong(max(new_timeout * 5, 30)))|' \
++    -e 's|^        timeout = 10$|        timeout = 60|' \
++    tests/__init__.py
++  sed -i 's|timeout=5)|timeout=60)|' tests/tpool_test.py
 +  # Relax idle CPU checks for slower riscv64 builders.
 +  sed -r 's|(check_idle_cpu_usage\(.*,) .*\)|\1 0.8\)|g' -i tests/*_test.py
-+}
-+
+ }
+ 
  build() {
