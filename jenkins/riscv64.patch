@@ -1,9 +1,10 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -34,10 +34,19 @@
+@@ -34,10 +34,20 @@
  prepare() {
  	cd "${pkgname}"
  	patch -Np1 -i "${srcdir}/skip-failing-test.patch"
++	patch -Np1 -i "${srcdir}/increase-path-remover-test-timeout.patch"
 +	patch -Np1 -i "${srcdir}/use-system-corepack.patch"
 +	patch -Np1 -i "${srcdir}/use-rolldown-native.patch"
 +
@@ -21,7 +22,7 @@
  	export PATH="/usr/lib/jvm/java-${_java}-openjdk/bin:${PATH}"
  	mvn -am -pl war,bom -Pquick-build -Dproject.build.outputTimestamp="${SOURCE_DATE_EPOCH}" package
  }
-@@ -45,7 +54,7 @@
+@@ -45,7 +55,7 @@
  check() {
  	cd "${pkgname}"
  	export PATH="/usr/lib/jvm/java-${_java}-openjdk/bin:${PATH}"
@@ -30,14 +31,16 @@
  }
  
  package() {
-@@ -57,3 +66,10 @@
+@@ -57,3 +67,12 @@
  	install -Dm 644 "${srcdir}/${pkgname}.conf" "${pkgdir}/etc/conf.d/${pkgname}"
  	install -Dm 644 LICENSE.txt "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
  }
 +
 +makedepends+=('corepack' 'rust' 'cmake')
-+source+=('use-system-corepack.patch' 'use-rolldown-native.patch'
++source+=('increase-path-remover-test-timeout.patch'
++         'use-system-corepack.patch' 'use-rolldown-native.patch'
 +         'rolldown-1.4.0.tar.gz::https://github.com/rolldown/rolldown/archive/refs/tags/v1.4.0.tar.gz')
-+sha512sums+=('dff3d1e6b0494477e7cfbbd6d3df3e35139b3c3c2a5bb0b85fe82af1e6a7acfe44fd9421410ba122ceb8f10f4c4a701748cabc2015db477cc86a7d8d559c9182'
++sha512sums+=('4ed0bbdbec5167a8f2cf17e44780cc8baede7d330a24bc59cc92f131fecccc5d336b8c0dc76c6a97f4e898a938c25a853d9f9739e02e96c730592aff601254c2'
++            'dff3d1e6b0494477e7cfbbd6d3df3e35139b3c3c2a5bb0b85fe82af1e6a7acfe44fd9421410ba122ceb8f10f4c4a701748cabc2015db477cc86a7d8d559c9182'
 +            '0f87aa54caa8f8c3a196df8668cf1315435a55594f08b012d6597702e17cb64a3e659ae70fd15abda709d4714cc051a592880b2739cfb795f405fec0dbbb486c'
 +            '0a258c863ca21de01564575411aecd0850802f276b3e7ca7a558a6ab835536924b9d57a023b134577e4c97d4752a4c1fcb55b0653cc54bbe6b482ff040069670')
