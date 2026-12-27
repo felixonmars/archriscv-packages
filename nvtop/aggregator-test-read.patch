@@ -1,0 +1,19 @@
+--- a/tests/aggregatorTests.py
++++ b/tests/aggregatorTests.py
+@@ -493,10 +493,14 @@
+         """Stopped while a write waits for the reader after writing part of a
+         snapshot, the aggregator ends: the reader reads a little, then no more"""
+         aggregate = Aggregate([fake("--host", "a", "--devices", "33", "--interval", "0.05")])
++        stdout = aggregate.process.stdout.fileno()
++        # Wait for output before the blocking read: on a slow or emulated
++        # runner, startup can take longer than filling the pipe.
++        self.assertTrue(select.select([stdout], [], [], 10)[0], "nvtop-aggregate did not write")
+         time.sleep(1.5)
+         # Room for part of the snapshot being written
+-        os.set_blocking(aggregate.process.stdout.fileno(), True)
+-        aggregate.process.stdout.raw.read(6000)
++        os.set_blocking(stdout, True)
++        self.assertTrue(aggregate.process.stdout.raw.read(6000))
+         time.sleep(0.5)
+         aggregate.process.send_signal(signal.SIGTERM)
+         status = aggregate.process.wait(timeout=10)
