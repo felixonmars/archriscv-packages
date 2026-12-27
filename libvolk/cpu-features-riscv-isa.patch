@@ -1,0 +1,46 @@
+--- a/src/impl_riscv_linux.c
++++ b/src/impl_riscv_linux.c
+@@ -59,13 +59,40 @@
+ static const RiscvInfo kEmptyRiscvInfo;
+ 
+ static void HandleRiscVIsaLine(StringView line, RiscvFeatures* const features) {
++  StringView base_isa = line;
++  const StringView rv32 = str("rv32");
++  const StringView rv64 = str("rv64");
++  if (CpuFeatures_StringView_StartsWith(base_isa, rv32)) {
++    base_isa = CpuFeatures_StringView_PopFront(base_isa, rv32.size);
++  } else if (CpuFeatures_StringView_StartsWith(base_isa, rv64)) {
++    base_isa = CpuFeatures_StringView_PopFront(base_isa, rv64.size);
++  }
++
++  // Only base single-letter extensions belong to the prefix before the first
++  // underscore or non-standard X extension; names such as xtheadvector may
++  // otherwise match the standard "v" flag.
++  const int separator_index =
++      CpuFeatures_StringView_IndexOfChar(base_isa, '_');
++  if (separator_index != -1) {
++    base_isa = CpuFeatures_StringView_KeepFront(base_isa, separator_index);
++  }
++  const int nonstandard_index =
++      CpuFeatures_StringView_IndexOfChar(base_isa, 'x');
++  if (nonstandard_index != -1) {
++    base_isa =
++        CpuFeatures_StringView_KeepFront(base_isa, nonstandard_index);
++  }
++
+   for (size_t i = 0; i < RISCV_LAST_; ++i) {
+     StringView flag = str(kCpuInfoFlags[i]);
+-    int index_of_flag = CpuFeatures_StringView_IndexOf(line, flag);
++    const bool is_single_letter = flag.size == 1;
++    StringView haystack = is_single_letter ? base_isa : line;
++    int index_of_flag = CpuFeatures_StringView_IndexOf(haystack, flag);
+     bool is_set = index_of_flag != -1;
+     kSetters[i](features, is_set);
+-    if (is_set)
+-      line = CpuFeatures_StringView_PopFront(line, index_of_flag + flag.size);
++    if (is_set && is_single_letter)
++      base_isa = CpuFeatures_StringView_PopFront(
++          base_isa, index_of_flag + flag.size);
+   }
+ }
+ 
