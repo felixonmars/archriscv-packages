@@ -1,24 +1,22 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -41,12 +41,19 @@
- # https://github.com/ROCm/rocm-libraries/blob/rocm-7.1.0/projects/hipsparselt/tensilelite_tag.txt
- _commit='25c46a44a79d748394622b0b0c7b7acf7574619a'
- source=("rocm-libraries::git+$_git.git#tag=rocm-$pkgver"
--        "$pkgname-tensilelite-$pkgver.tar.gz::$_tensilelite/archive/$_commit/hipBLASLt-$_commit.tar.gz")
-+        "$pkgname-tensilelite-$pkgver.tar.gz::$_tensilelite/archive/$_commit/hipBLASLt-$_commit.tar.gz"
-+        "hipsparselt-guard-x86.patch::$_git/commit/972f7f431b3e42daf03c70c47436f94e3d386017.patch")
- sha256sums=('b476acbcd0f4017c800e4b05533e6dfb875bde32242729c8df557d4624379623'
--            'e2b3c6b584e12853474315393789d0a4f2a813a2eb003560adbde735ce4140bd')
-+            'e2b3c6b584e12853474315393789d0a4f2a813a2eb003560adbde735ce4140bd'
-+            'ee6f453895c7be2bbd931c667dc762bfda821d1d7c86e793eeae90787d3fbc51')
+@@ -46,14 +46,17 @@
+ # The build adds projects/hipblaslt, shared/origami and shared/stinkytofu,
+ # which the hipsparselt release tarball lacks
+ source=("rocm-libraries::git+$_git.git#tag=therock-$pkgver"
+-        "nanobind-$_nanobind_ver.tar.gz::https://github.com/wjakob/nanobind/archive/v$_nanobind_ver.tar.gz")
++        "nanobind-$_nanobind_ver.tar.gz::https://github.com/wjakob/nanobind/archive/v$_nanobind_ver.tar.gz"
++        "hipsparselt-tensile-no-source-return.patch")
+ sha256sums=('960cacc3e77176493d285031b6ee2f8f5ef1f75118479d691c761276d2590be1'
+-            '519c6dd56581ad6db9aab814105c2666a0491096487cb384dd20216f80d1a291')
++            '519c6dd56581ad6db9aab814105c2666a0491096487cb384dd20216f80d1a291'
++            'f6c5b724c76ca1b19eae418e2dffefd69312f4ebfb582466e9f120f43bf91d33')
+ options=(!lto)
  _dirname="rocm-libraries/projects/$pkgname"
-
+ 
  prepare() {
-+  # Guard x86-only flags and headers; clients/gtest is absent in this release.
-+  git -C rocm-libraries apply \
-+    --exclude=projects/hipsparselt/clients/gtest/CMakeLists.txt \
-+    "$srcdir/hipsparselt-guard-x86.patch"
-+
-   cd hipBLASLt-$_commit
-   # Fixes from https://src.fedoraproject.org/rpms/hipsparselt/blob/rawhide/f/hipsparselt.spec
-   # Remove venv
+   cd rocm-libraries
++  patch -Np1 -i "$srcdir/hipsparselt-tensile-no-source-return.patch"
+   # Keep stinkytofu assertions for CMAKE_BUILD_TYPE=None, as for Release
+   sed -i 's/^    CMAKE_CXX_FLAGS_RELEASE$/&\n    CMAKE_CXX_FLAGS_NONE/' \
+     shared/stinkytofu/CMakeLists.txt
