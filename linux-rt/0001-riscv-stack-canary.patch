@@ -1,0 +1,26 @@
+--- a/include/linux/sched.h
++++ b/include/linux/sched.h
+@@ -845,6 +845,14 @@
+ 	/* saved state for "spinlock sleepers" */
+ 	unsigned int			saved_state;
+ 
++#ifdef CONFIG_STACKPROTECTOR_PER_TASK
++	/*
++	 * Per-task guard offsets are limited to small immediates, so
++	 * keep this outside the randomizable section.
++	 */
++	unsigned long			stack_canary;
++#endif
++
+ 	/*
+ 	 * This begins the randomizable portion of task_struct. Only
+ 	 * scheduling-critical items should be added above here.
+@@ -1082,7 +1090,7 @@
+ 	pid_t				pid;
+ 	pid_t				tgid;
+ 
+-#ifdef CONFIG_STACKPROTECTOR
++#if defined(CONFIG_STACKPROTECTOR) && !defined(CONFIG_STACKPROTECTOR_PER_TASK)
+ 	/* Canary value for the -fstack-protector GCC feature: */
+ 	unsigned long			stack_canary;
+ #endif
