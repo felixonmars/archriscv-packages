@@ -1,22 +1,22 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -42,9 +42,14 @@
+@@ -25,9 +25,14 @@
  options=(!lto)
  
  prepare() {
 -  cd oxyromon
    rustup install stable
    rustup target add wasm32-unknown-unknown
-+  cp wasm-bindgen-0.2.126-Cargo.lock wasm-bindgen-0.2.126/Cargo.lock
++  cp wasm-bindgen-0.2.130-Cargo.lock wasm-bindgen-0.2.130/Cargo.lock
 +  cargo fetch \
 +    --locked \
-+    --manifest-path wasm-bindgen-0.2.126/crates/cli/Cargo.toml \
++    --manifest-path wasm-bindgen-0.2.130/crates/cli/Cargo.toml \
 +    --target "$(rustc --print host-tuple)"
 +  cd oxyromon
    cargo fetch \
      --locked
    cd frontend
-@@ -53,14 +58,22 @@
+@@ -36,14 +41,22 @@
  }
  
  build() {
@@ -25,14 +25,14 @@
 +    --bin wasm-bindgen \
 +    --frozen \
 +    --release \
-+    --manifest-path wasm-bindgen-0.2.126/crates/cli/Cargo.toml
++    --manifest-path wasm-bindgen-0.2.130/crates/cli/Cargo.toml
    cd oxyromon
    export CARGO_PROFILE_RELEASE_LTO=true
    export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1
 -  unset RUSTFLAGS
    pushd frontend
 -  CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS= \
-+  PATH="${srcdir}/wasm-bindgen-0.2.126/target/release:${PATH}" \
++  PATH="${srcdir}/wasm-bindgen-0.2.130/target/release:${PATH}" \
 +    CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS= \
      trunk build --release
    popd
@@ -41,15 +41,15 @@
    cargo build \
      --features server \
      --release \
-@@ -69,6 +82,7 @@
+@@ -52,6 +65,7 @@
  
  check() {
    unset RUSTFLAGS
 +  export SKIP_TRUNK=true
-   cargo test \
+   cargo nextest run \
      --features server \
      --release \
-@@ -78,6 +92,7 @@
+@@ -61,6 +75,7 @@
  
  package() {
    unset RUSTFLAGS
@@ -57,17 +57,17 @@
    cargo install \
      --features server \
      --frozen \
-@@ -86,3 +101,13 @@
+@@ -69,3 +84,13 @@
      --path oxyromon \
      --root "${pkgdir}/usr"
  }
 +
 +makedepends+=(binaryen)
 +source+=(
-+  'wasm-bindgen-0.2.126.tar.gz::https://github.com/wasm-bindgen/wasm-bindgen/archive/0.2.126.tar.gz'
-+  'wasm-bindgen-0.2.126-Cargo.lock::https://gitlab.archlinux.org/archlinux/packaging/packages/wasm-bindgen/-/raw/0.2.126-1/Cargo.lock'
++  'wasm-bindgen-0.2.130.tar.gz::https://github.com/rustwasm/wasm-bindgen/archive/0.2.130.tar.gz'
++  'wasm-bindgen-0.2.130-Cargo.lock::https://gitlab.archlinux.org/archlinux/packaging/packages/wasm-bindgen/-/raw/0.2.130-1/Cargo.lock'
 +)
 +b2sums+=(
-+  'f6928b268bbea5f06b211a34f7ce87573743f2fff0f5ac0249ff590945df3e2e1cf0f3282a4eba973888878dcf4d14e8669fba083144b77c914e38782cbda59e'
-+  'b2092a3d19a72880f228736f27efa6f1f20db1965fdda7e9aa889ac3bbec29cb75f0c4f0fc9af35af2f26de8503df3dadfe80fec174ad6c691aa0417e44acddb'
++  'eee2f6980abced5e9b1cd4362e6285c420ca10fc837635fd0f4615a584c2b3ae0f447c1e7fe7d4261211f051a8d4826be9b883d06d99216e973ad197402b7c2d'
++  'ab0f2c0a838007d96c3abf7f34b797e893dad7937c34237559465053b970eac788a4de476edc0f5b2db13e8b62775e6d10bd3e9aba3e6af8b8df66ba636e0d59'
 +)
