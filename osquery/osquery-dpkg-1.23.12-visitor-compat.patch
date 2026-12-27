@@ -1,0 +1,36 @@
+--- a/osquery/utils/linux/dpkg/dpkgquery.h
++++ b/osquery/utils/linux/dpkg/dpkgquery.h
+@@ -32,8 +32,7 @@
+   DpkgQuery(const std::string& dpkg_admindir);
+   void validateAdminDir(const std::string& path);
+ 
+-  static void packageIteratorCallback(struct pkg_array* array,
+-                                      struct pkginfo* pkg,
++  static void packageIteratorCallback(struct pkginfo* pkg,
+                                       PackageList& package_list);
+ 
+   friend class IDpkgQuery;
+--- a/osquery/utils/linux/dpkg/dpkgquery.cpp
++++ b/osquery/utils/linux/dpkg/dpkgquery.cpp
+@@ -51,9 +51,9 @@
+   PackageList package_list;
+ 
+   auto L_packageIteratorAdapter =
+-      [](struct pkg_array* array, struct pkginfo* pkg, void* pkg_data) -> void {
++      [](struct pkginfo* pkg, void* pkg_data) -> void {
+     auto package_list = static_cast<PackageList*>(pkg_data);
+-    DpkgQuery::packageIteratorCallback(array, pkg, *package_list);
++    DpkgQuery::packageIteratorCallback(pkg, *package_list);
+   };
+ 
+   pkg_array_foreach(&pkg_array.get(), L_packageIteratorAdapter, &package_list);
+@@ -89,8 +89,7 @@
+   }
+ }
+ 
+-void DpkgQuery::packageIteratorCallback(struct pkg_array* array,
+-                                        struct pkginfo* pkg,
++void DpkgQuery::packageIteratorCallback(struct pkginfo* pkg,
+                                         PackageList& package_list) {
+   Package package;
+   package.name = pkg_name(pkg, pnaw_never);
