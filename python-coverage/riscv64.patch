@@ -1,14 +1,6 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -18,6 +18,7 @@
- 
- prepare() {
-   cd $_pkgname
-+  patch -Np1 -i "$srcdir/multiprocessing-workers.patch"
-   # Pytest 9.2 requires an integer for assertion verbosity in native TOML config.
-   sed -i 's/^verbosity_assertions = "5"$/verbosity_assertions = 5/' pyproject.toml
- }
-@@ -29,6 +30,8 @@
+@@ -23,6 +23,8 @@
  
  check() {
    cd $_pkgname
@@ -17,10 +9,15 @@
    python -m venv --system-site-packages test-env
    test-env/bin/python -m installer dist/*.whl
    test-env/bin/python setup.py --quiet build_ext --inplace
-@@ -40,3 +43,7 @@
+@@ -34,3 +36,12 @@
    cd $_pkgname
    python -m installer --destdir="$pkgdir" dist/*.whl
  }
++
++prepare() {
++  cd $_pkgname
++  patch -Np1 -i "$srcdir/multiprocessing-workers.patch"
++}
 +
 +source+=(multiprocessing-workers.patch)
 +sha512sums+=('b09f3898252c13ee087e536aaae41a2f35badc8f26b464fa9fadec69d2d8a2dbe7ed3701e757d74697f9b720a33df4626a26e4fe04a2c329a8eac2a8173dda5a')
