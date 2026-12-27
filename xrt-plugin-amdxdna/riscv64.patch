@@ -1,8 +1,6 @@
-diff --git PKGBUILD PKGBUILD
-index dc20f16..568fcce 100644
 --- PKGBUILD
 +++ PKGBUILD
-@@ -50,12 +50,21 @@
+@@ -50,6 +50,10 @@
  
    git -c protocol.file.allow=always submodule update --init --recursive
  
@@ -13,9 +11,10 @@ index dc20f16..568fcce 100644
    # Remove CPACK and thus remove definition of XRT_PLUGIN_VERSION_STRING
    sed -i '/pkg\.cmake/d' CMake/native.cmake
    # Remove kernel module
-   sed -i '/driver/d' src/CMakeLists.txt
-   # New warnings in GCC 15 trigger compiler error
-   find . -name "*.cmake" -exec sed -i 's/-Werror//' {} \;
+@@ -59,6 +63,11 @@
+   # Use the memory-order constant valid in both C++17 and C++20 and later.
+   sed -i 's/std::memory_order::memory_order_seq_cst/std::memory_order_seq_cst/g' \
+     src/shim/umq/{dbg_hwq,hwq}.cpp
 +  # XRT rejects every host except aarch64/arm/mips/ppc64/x86_64 when
 +  # locating the machine model. RISC-V publishes it via device tree.
 +  sed -i 's/defined(__aarch64__) || defined(__arm__) || defined(__mips__)/defined(__aarch64__) || defined(__arm__) || defined(__mips__) || defined(__riscv)/' \
