@@ -1,20 +1,22 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -24,6 +24,7 @@
- 
+@@ -26,6 +26,7 @@
  prepare() {
      patch -d "${pkgname}-v${pkgver}" -Np1 -i "${srcdir}/010-librist-disable-multicast-tests.patch"
+     patch -d "${pkgname}-v${pkgver}" -Np1 -i "${srcdir}/020-librist-use-trimmed-and-hardneded-private-cjson.patch"
 +    patch -d "${pkgname}-v${pkgver}" -Np1 -i "${srcdir}/fix-loss-test-sequence.patch"
  }
  
  build() {
-@@ -35,4 +36,4 @@
+@@ -35,10 +36,13 @@
+ }
+ 
  check() {
 -    meson test -C build
 +    meson test -C build --num-processes 1
  }
  
-@@ -40,3 +41,6 @@
+ package() {
      meson install -C build --destdir "$pkgdir"
      install -D -m644 "${pkgname}-v${pkgver}/COPYING" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
  }
