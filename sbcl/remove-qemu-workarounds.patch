@@ -89,9 +89,9 @@
  
 --- a/src/runtime/riscv-arch.c
 +++ b/src/runtime/riscv-arch.c
-@@ -84,27 +84,11 @@
-     arch_skip_instruction(context);
+@@ -180,27 +180,11 @@
  }
+ 
  
 -int riscv_user_emulation;
 -
@@ -114,6 +114,6 @@
 -    }
 -    if (sigaction_workaround == 1) thread_sigmask(SIG_BLOCK, &blockable_sigset, 0);
 -
-     if (trap_instruction != 0x100073) {
-         lose("Unrecognized trap instruction %08x in sigtrap_handler()",
-              trap_instruction);
+     unsigned char code;
+     if (trap_instruction == EBREAK)
+         code = *((unsigned char *)(4 + OS_CONTEXT_PC(context)));
