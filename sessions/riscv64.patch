@@ -1,0 +1,31 @@
+--- PKGBUILD
++++ PKGBUILD
+@@ -38,6 +38,11 @@
+   export GOPATH="$srcdir"
+   go mod download -x -modcacherw
+ 
++  # Backport RISC-V callback support to the pinned purego and puregotk modules.
++  cp "$srcdir/sys_riscv64.s" "$srcdir/sys_unix_riscv64.s" "$srcdir/zcallback_riscv64.s" \
++    "$GOPATH/pkg/mod/codeberg.org/puregotk/purego@v0.0.0-20260224095105-2513c838cb80/"
++  patch -Np1 -d "$GOPATH/pkg/mod/codeberg.org/puregotk" -i "$srcdir/sessions-go-riscv64.patch"
++
+   # Free onCloseWindow, not closeWindowAction
+   git cherry-pick -n 7cda39487597b6c97283bb99c16a4c6e23a5360a
+ 
+@@ -83,3 +88,16 @@
+     install -Dm644 -t "$pkgdir/usr/share/locale/${i#po/}/LC_MESSAGES/" "$i/LC_MESSAGES/sessions.mo"
+   done
+ }
++
++source+=(
++  'sys_riscv64.s::https://raw.githubusercontent.com/ebitengine/purego/bb9b1f4a53d96a474537a6f1a25bf304b95450a7/sys_riscv64.s'
++  'sys_unix_riscv64.s::https://raw.githubusercontent.com/ebitengine/purego/bb9b1f4a53d96a474537a6f1a25bf304b95450a7/sys_unix_riscv64.s'
++  'zcallback_riscv64.s::https://raw.githubusercontent.com/ebitengine/purego/bb9b1f4a53d96a474537a6f1a25bf304b95450a7/zcallback_riscv64.s'
++  sessions-go-riscv64.patch
++)
++b2sums+=(
++  '9bac23168681d0359184080439360c40dc43c930d1db32b24f55eee7631a260ffc50cffc13bb03c78757b31613c41ff734d49ce0241a36f62ed0ff96893252ac'
++  '8bcae113d185ab2b30af69bc271f0e62c7147e7c16d826e97a8d49805e19a5ad9d5416f38023b494393d146fcf0329d4b22abbee2f2e8314607a06cd7956697a'
++  '28cf4e5cebdf8ecefa8b8a5e3c124fda351167c7ba1dcef0768057c3653cbfc798151d402fb2be2b9377308b78a39ffe3853d251b020dcd48433ca86c5e74efe'
++  'd3029be94b929685963a95612e698ea3ae0fb72f888c15c64fd98b2d1287e289f6b8dcf19cd07d172e647eb8bceeacd0ee46172e00b6102510e33e08cd71bcba'
++)

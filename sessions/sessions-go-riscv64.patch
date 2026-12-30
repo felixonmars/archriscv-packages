@@ -1,0 +1,93 @@
+diff -ruN a/purego@v0.0.0-20260224095105-2513c838cb80/func.go c/purego@v0.0.0-20260224095105-2513c838cb80/func.go
+--- a/purego@v0.0.0-20260224095105-2513c838cb80/func.go	1979-11-30 00:00:00.000000000 +0000
++++ c/purego@v0.0.0-20260224095105-2513c838cb80/func.go	2026-12-30 09:55:06.275232218 +0000
+@@ -125,7 +125,7 @@
+ 		panic("purego: cfn is nil")
+ 	}
+ 	if ty.NumOut() == 1 && (ty.Out(0).Kind() == reflect.Float32 || ty.Out(0).Kind() == reflect.Float64) &&
+-		runtime.GOARCH != "arm64" && runtime.GOARCH != "amd64" && runtime.GOARCH != "loong64" {
++		runtime.GOARCH != "arm64" && runtime.GOARCH != "amd64" && runtime.GOARCH != "loong64" && runtime.GOARCH != "riscv64" {
+ 		panic("purego: float returns are not supported")
+ 	}
+ 	{
+@@ -499,7 +499,7 @@
+ 
+ func numOfIntegerRegisters() int {
+ 	switch runtime.GOARCH {
+-	case "arm64", "loong64":
++	case "arm64", "loong64", "riscv64":
+ 		return 8
+ 	case "amd64":
+ 		return 6
+diff -ruN a/purego@v0.0.0-20260224095105-2513c838cb80/internal/cgo/syscall_cgo_unix.go c/purego@v0.0.0-20260224095105-2513c838cb80/internal/cgo/syscall_cgo_unix.go
+--- a/purego@v0.0.0-20260224095105-2513c838cb80/internal/cgo/syscall_cgo_unix.go	1979-11-30 00:00:00.000000000 +0000
++++ c/purego@v0.0.0-20260224095105-2513c838cb80/internal/cgo/syscall_cgo_unix.go	2026-12-30 09:55:06.399232601 +0000
+@@ -1,7 +1,7 @@
+ // SPDX-License-Identifier: Apache-2.0
+ // SPDX-FileCopyrightText: 2022 The Ebitengine Authors
+ 
+-//go:build freebsd || (linux && !(arm64 || amd64 || loong64)) || netbsd
++//go:build freebsd || (linux && !(arm64 || amd64 || loong64 || riscv64)) || netbsd
+ 
+ package cgo
+ 
+diff -ruN a/purego@v0.0.0-20260224095105-2513c838cb80/syscall_cgo_linux.go c/purego@v0.0.0-20260224095105-2513c838cb80/syscall_cgo_linux.go
+--- a/purego@v0.0.0-20260224095105-2513c838cb80/syscall_cgo_linux.go	1979-11-30 00:00:00.000000000 +0000
++++ c/purego@v0.0.0-20260224095105-2513c838cb80/syscall_cgo_linux.go	2026-12-30 09:55:06.368232506 +0000
+@@ -1,7 +1,7 @@
+ // SPDX-License-Identifier: Apache-2.0
+ // SPDX-FileCopyrightText: 2022 The Ebitengine Authors
+ 
+-//go:build cgo && !(amd64 || arm64 || loong64)
++//go:build cgo && !(amd64 || arm64 || loong64 || riscv64)
+ 
+ package purego
+ 
+@@ -17,5 +17,5 @@
+ }
+ 
+ func NewCallback(_ any) uintptr {
+-	panic("purego: NewCallback on Linux is only supported on amd64/arm64/loong64")
++	panic("purego: NewCallback on Linux is only supported on amd64/arm64/loong64/riscv64")
+ }
+diff -ruN a/purego@v0.0.0-20260224095105-2513c838cb80/syscall_sysv.go c/purego@v0.0.0-20260224095105-2513c838cb80/syscall_sysv.go
+--- a/purego@v0.0.0-20260224095105-2513c838cb80/syscall_sysv.go	1979-11-30 00:00:00.000000000 +0000
++++ c/purego@v0.0.0-20260224095105-2513c838cb80/syscall_sysv.go	2026-12-30 09:55:06.323232367 +0000
+@@ -1,7 +1,7 @@
+ // SPDX-License-Identifier: Apache-2.0
+ // SPDX-FileCopyrightText: 2022 The Ebitengine Authors
+ 
+-//go:build darwin || freebsd || (linux && (amd64 || arm64 || loong64)) || netbsd
++//go:build darwin || freebsd || (linux && (amd64 || arm64 || loong64 || riscv64)) || netbsd
+ 
+ package purego
+ 
+@@ -313,8 +313,8 @@
+ 		panic("purego: unsupported architecture")
+ 	case "386", "amd64":
+ 		entrySize = 5
+-	case "arm", "arm64", "loong64":
+-		// On ARM and ARM64, each entry is a MOV instruction
++	case "arm", "arm64", "loong64", "riscv64":
++		// On ARM, ARM64, Loong64, and RISC-V, each entry is a MOV instruction
+ 		// followed by a branch instruction
+ 		entrySize = 8
+ 	}
+diff -ruN a/puregotk@v0.0.0-20260420231554-98419d54d2d2/v4/glib/more_other.go c/puregotk@v0.0.0-20260420231554-98419d54d2d2/v4/glib/more_other.go
+--- a/puregotk@v0.0.0-20260420231554-98419d54d2d2/v4/glib/more_other.go	1979-11-30 00:00:00.000000000 +0000
++++ c/puregotk@v0.0.0-20260420231554-98419d54d2d2/v4/glib/more_other.go	2026-12-30 09:55:06.460232789 +0000
+@@ -1,4 +1,4 @@
+-//go:build !windows && !darwin && !freebsd && (!linux || (!amd64 && !arm64))
++//go:build !windows && !darwin && !freebsd && (!linux || (!amd64 && !arm64 && !riscv64))
+ 
+ package glib
+ 
+diff -ruN a/puregotk@v0.0.0-20260420231554-98419d54d2d2/v4/glib/more_sysv.go c/puregotk@v0.0.0-20260420231554-98419d54d2d2/v4/glib/more_sysv.go
+--- a/puregotk@v0.0.0-20260420231554-98419d54d2d2/v4/glib/more_sysv.go	1979-11-30 00:00:00.000000000 +0000
++++ c/puregotk@v0.0.0-20260420231554-98419d54d2d2/v4/glib/more_sysv.go	2026-12-30 09:55:06.430232697 +0000
+@@ -1,4 +1,4 @@
+-//go:build darwin || freebsd || (linux && (amd64 || arm64))
++//go:build darwin || freebsd || (linux && (amd64 || arm64 || riscv64))
+ 
+ package glib
+ 
