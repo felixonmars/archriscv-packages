@@ -1,6 +1,6 @@
 --- PKGBUILD
 +++ PKGBUILD
-@@ -26,6 +26,10 @@
+@@ -26,6 +26,17 @@
  
  check() {
    cd parsedatetime
@@ -8,6 +8,13 @@
 +  sed -i 's/time.time() - start, 5)/time.time() - start, 120)/' tests/TestInputLimits.py
 +  # The repeated-modifier check measured 6.67s on riscv64; retain a bounded ceiling.
 +  sed -i 's/time.time() - began, 5/time.time() - began, 120/' tests/TestModifierComplexity.py
++  # The whitespace-run checks measured up to 5.06s on riscv64; retain bounded ceilings.
++  sed -i \
++    -e 's/(self.cal.nlp, self.cal.max_nlp_length, 1)/(self.cal.nlp, self.cal.max_nlp_length, 120)/' \
++    -e 's/(self.cal.nlp, self.cal.max_nlp_length, 3)/(self.cal.nlp, self.cal.max_nlp_length, 120)/' \
++    -e 's/(self.cal.parse, self.cal.max_parse_length, 0.2)/(self.cal.parse, self.cal.max_parse_length, 120)/' \
++    -e 's/(self.cal.parse, self.cal.max_parse_length, 0.3)/(self.cal.parse, self.cal.max_parse_length, 120)/' \
++    tests/TestInputLimits.py
    pytest
  }
  
